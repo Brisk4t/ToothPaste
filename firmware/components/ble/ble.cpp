@@ -15,6 +15,10 @@ bool          manualDisconnect = false;
 char   clientPubKey[70];
 size_t clientPubKeyLen = 0;
 
+// Set when a DECRYPT_FAILED notification has been sent for the current
+// connection; reset on disconnect so the next connection can report again
+bool decryptFailedNotified = false;
+
 static const char* TAG = "BLE";
 
 static void createPacketTask(SecureSession* sec) {
@@ -36,6 +40,11 @@ void DeviceServerCallbacks::onConnect(BLEServer* bluServer)
 
   if (connectedCount == 0) {
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_CONN_HDL0, ESP_PWR_LVL_P9); // max power once connected
+
+    // Ask the central for a short connection interval, centrals often default to 30-50 ms.
+    bluServer->requestConnParams(bluServer->getConnId(),
+      BLE_CONN_ITVL_MIN, BLE_CONN_ITVL_MAX, BLE_CONN_LATENCY, BLE_CONN_SUPERVISION_TIMEOUT);
+
     stateManager->setState(UNPAIRED);
   }
   // TODO: improve multi-client rejection strategy
@@ -50,6 +59,7 @@ void DeviceServerCallbacks::onDisconnect(BLEServer* bluServer)
 {
   // getConnectedCount() hasn't decremented yet when this fires, so still shows 1 at true disconnect
   if (bluServer->getConnectedCount() <= 1) {
+    decryptFailedNotified = false; // re-arm the per-connection DECRYPT_FAILED throttle
     if (manualDisconnect) {
       manualDisconnect = false;
       stateManager->setState(NOT_CONNECTED);

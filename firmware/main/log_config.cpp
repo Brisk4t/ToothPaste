@@ -1,7 +1,14 @@
-// Log build mode — uncomment exactly one, then save and rebuild (only this file recompiles):
-#define LOG_BUILD_DEBUG
-// #define LOG_BUILD_TESTING
-// #define LOG_BUILD_PROD
+// Log build mode comes from menuconfig: ToothPaste -> Log build mode (default: PROD).
+// Verbose logging blocks on the console UART for every packet and adds input latency.
+#include "sdkconfig.h"
+
+#if defined(CONFIG_TOOTHPASTE_LOG_DEBUG)
+    #define LOG_BUILD_DEBUG
+#elif defined(CONFIG_TOOTHPASTE_LOG_TESTING)
+    #define LOG_BUILD_TESTING
+#else
+    #define LOG_BUILD_PROD
+#endif
 
 #include "log_config.h"
 #include "esp_log.h"

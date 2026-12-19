@@ -1,5 +1,6 @@
 #include <espHID.h>
 #include "esp_log.h"
+#include <algorithm>
 
 #include "tinyusb.h"
 #include "tudconfig.cpp"
@@ -9,10 +10,6 @@
 #include "IDFHIDConsumerControl.h"
 #include "IDFHIDSystemControl.h"
 
-// TODO: tud_hid_report_complete_cb is commented out below. Without it, SendReport
-// holds the semaphore indefinitely if the host never ACKs — the lock() loop in
-// IDFHID compensates by spinning on tud_task(), but wiring up the callback and
-// calling unlock() there would be cleaner.
 
 
 // Needed to enable CDC if defined
@@ -134,10 +131,17 @@ void moveMouse(int32_t x, int32_t y, int32_t LClick, int32_t RClick, int32_t whe
     mouse.press(MOUSE_RIGHT);
   }
   
-  // vTaskDelay(pdMS_TO_TICKS(5));
-  //smoothMoveMouse(x, y, 20, 5); // Move the mouse by dx and dy over 20 steps and SLOWMODE_DELAY_MS ms between each step
-  mouse.move(x, y, wheel, 0);
-  // vTaskDelay(pdMS_TO_TICKS(5));
+  // A relative HID report carries int8 deltas: split larger moves into several
+  // reports instead of letting the cast wrap (200 would become -56)
+  int32_t wheelLeft = std::clamp<int32_t>(wheel, -127, 127);
+  do {
+    int8_t stepX = (int8_t)std::clamp<int32_t>(x, -127, 127);
+    int8_t stepY = (int8_t)std::clamp<int32_t>(y, -127, 127);
+    mouse.move(stepX, stepY, (int8_t)wheelLeft, 0);
+    x -= stepX;
+    y -= stepY;
+    wheelLeft = 0; // Wheel goes out once, with the first report
+  } while (x != 0 || y != 0);
 
   // Release after moving the mouse
   if (mouse.isPressed(MOUSE_LEFT) && LClick == 2) {
@@ -196,7 +200,7 @@ void moveMouse(uint8_t* mousePacket) {
 // Unpack a toothpacket_MousePacket and move the mouse accordingly
 void moveMouse(toothpaste_MousePacket& mousePacket) {
     // Move mouse for each frame
-    for(uint8_t i = 0; i < mousePacket.num_frames; i++){
+    for(pb_size_t i = 0; i < mousePacket.frames_count; i++){
         int32_t x = mousePacket.frames[i].x;
         int32_t y = mousePacket.frames[i].y;
         moveMouse(x, y, 0, 0, 0);

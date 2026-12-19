@@ -16,4 +16,21 @@ menu "ToothPaste"
         help
             GPIO pin number connected to the WS2812 RGB LED data line.
 
+    choice TOOTHPASTE_LOG_MODE
+        prompt "Log build mode"
+        default TOOTHPASTE_LOG_PROD
+        help
+            Runtime log verbosity. Verbose logging prints several lines per packet over
+            the console UART, which blocks the BLE and packet tasks and adds noticeable
+            input latency, and DEBUG also prints key material. Release builds should
+            use PROD.
+
+        config TOOTHPASTE_LOG_DEBUG
+            bool "Debug (verbose, prints crypto material, slow)"
+        config TOOTHPASTE_LOG_TESTING
+            bool "Testing (INFO, secrets suppressed)"
+        config TOOTHPASTE_LOG_PROD
+            bool "Production (errors only)"
+    endchoice
+
 endmenu

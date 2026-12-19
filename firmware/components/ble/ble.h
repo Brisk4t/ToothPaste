@@ -10,7 +10,7 @@
 #include "SecureSession.h"
 #include "toothpacket.pb.h"
 
-#define FIRMWARE_VERSION            "0.9.0"
+#define FIRMWARE_VERSION            "0.10.0"
 #define BLE_DEVICE_DEFAULT_NAME     "Toothpaste"
 #define SERVICE_UUID                "19b10000-e8f2-537e-4f6c-d104768a1214"
 #define TX_TO_TOOTHPASTE_CHARACTERISTIC "6856e119-2c7b-455a-bf42-cf7ddd2c5907"
@@ -19,6 +19,12 @@
 
 // Max serialized DataPacket: IV(14) + encryptedData(231) + authTag(22) + scalars(~11) ≈ 278 bytes
 #define BLE_MAX_RAW_PACKET 320
+
+// Requested connection parameters (interval units: 1.25 ms, timeout units: 10 ms)
+#define BLE_CONN_ITVL_MIN            6    // 7.5 ms
+#define BLE_CONN_ITVL_MAX            12   // 15 ms
+#define BLE_CONN_LATENCY             0    // answer every connection event
+#define BLE_CONN_SUPERVISION_TIMEOUT 400  // 4 s
 
 struct RawPacket {
     uint8_t  data[BLE_MAX_RAW_PACKET];
@@ -30,6 +36,7 @@ extern BLECharacteristic* responseCharacteristic;
 extern QueueHandle_t      packetQueue;
 extern char               clientPubKey[70];
 extern size_t             clientPubKeyLen;
+extern bool               decryptFailedNotified; // DECRYPT_FAILED notify throttle: one per connection
 
 enum NotificationType : uint8_t {
     KEEPALIVE,

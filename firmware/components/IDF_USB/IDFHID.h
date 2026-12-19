@@ -53,7 +53,7 @@ public:
   IDFHID(uint8_t itf = 0);
   void begin(void);
   void end(void);
-  bool lock();
+  bool lock(uint32_t timeout_ms = 100);
   bool unlock();
   bool ready(void);
   bool SendReport(uint8_t report_id, const void *data, size_t len, uint32_t timeout_ms = 100);
