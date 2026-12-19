@@ -20,6 +20,12 @@
 // Max serialized DataPacket: IV(14) + encryptedData(231) + authTag(22) + scalars(~11) ≈ 278 bytes
 #define BLE_MAX_RAW_PACKET 320
 
+// Requested connection parameters (interval units: 1.25 ms, timeout units: 10 ms)
+#define BLE_CONN_ITVL_MIN            6    // 7.5 ms
+#define BLE_CONN_ITVL_MAX            12   // 15 ms
+#define BLE_CONN_LATENCY             0    // answer every connection event
+#define BLE_CONN_SUPERVISION_TIMEOUT 400  // 4 s
+
 struct RawPacket {
     uint8_t  data[BLE_MAX_RAW_PACKET];
     uint16_t len;

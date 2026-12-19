@@ -40,6 +40,11 @@ void DeviceServerCallbacks::onConnect(BLEServer* bluServer)
 
   if (connectedCount == 0) {
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_CONN_HDL0, ESP_PWR_LVL_P9); // max power once connected
+
+    // Ask the central for a short connection interval, centrals often default to 30-50 ms.
+    bluServer->requestConnParams(bluServer->getConnId(),
+      BLE_CONN_ITVL_MIN, BLE_CONN_ITVL_MAX, BLE_CONN_LATENCY, BLE_CONN_SUPERVISION_TIMEOUT);
+
     stateManager->setState(UNPAIRED);
   }
   // TODO: improve multi-client rejection strategy
