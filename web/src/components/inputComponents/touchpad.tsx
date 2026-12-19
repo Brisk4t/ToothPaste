@@ -31,10 +31,10 @@ export default function Touchpad({
     leftButtonColumn,
     rightButtonColumn,
 }: TouchpadProps) {
-    // Multi-touch tracking for scroll
-    const lastTwoFingerDistanceRef = useRef<number | null>(null);
+    // Two-finger scroll: tracks the vertical midpoint of both fingers between moves
+    const lastTwoFingerMidYRef = useRef<number | null>(null);
     const touchSurfaceRef = useRef<HTMLDivElement | null>(null);
-    const SCROLL_SENSITIVITY = 5; // pixels per scroll unit
+    const PIXELS_PER_SCROLL_STEP = 20; // finger travel for one wheel notch
 
     // Mouse button configuration and handlers
     const MOUSE_BUTTONS: ClickButtonConfig[] = [
@@ -67,44 +67,43 @@ export default function Touchpad({
         onSendMouseClick(leftClick, rightClick);
     };
 
-    const getFingerDistance = (touches: TouchList): number | null => {
-        if (touches.length < 2) return null;
-        const dx = touches[1].clientX - touches[0].clientX;
-        const dy = touches[1].clientY - touches[0].clientY;
-        return Math.sqrt(dx * dx + dy * dy);
+    // Vertical midpoint between the first two fingers
+    const getFingerMidY = (touches: TouchList): number => {
+        return (touches[0].clientY + touches[1].clientY) / 2;
     };
 
     const handleTouchStart = (e: TouchEvent) => {
-        lastTwoFingerDistanceRef.current = null;
+        lastTwoFingerMidYRef.current = null; // Finger count changed: restart the scroll baseline
         onTouchStart(e);
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-        // Handle 2-finger scroll
+        // Two fingers dragging together scroll; content follows the fingers like on a phone
         if (e.touches.length === 2 && onSendScroll && captureMouse) {
             e.preventDefault();
-            const currentDistance = getFingerDistance(e.touches)!;
+            const midY = getFingerMidY(e.touches);
 
-            if (lastTwoFingerDistanceRef.current !== null) {
-                const delta = lastTwoFingerDistanceRef.current - currentDistance;
-                const scrollAmount = Math.round(delta / SCROLL_SENSITIVITY);
-
-                if (scrollAmount !== 0) {
-                    onSendScroll(scrollAmount);
+            if (lastTwoFingerMidYRef.current !== null) {
+                // Fingers up (negative dy) scrolls down (negative wheel). Fractional steps are
+                // accumulated by the mouse handler, so slow drags still scroll.
+                const steps = (midY - lastTwoFingerMidYRef.current) / PIXELS_PER_SCROLL_STEP;
+                if (steps !== 0) {
+                    onSendScroll(steps);
                 }
             }
 
-            lastTwoFingerDistanceRef.current = currentDistance;
-        } else {
+            lastTwoFingerMidYRef.current = midY;
+        }
+        else {
             // Single touch - normal cursor movement
             e.preventDefault();
-            lastTwoFingerDistanceRef.current = null;
+            lastTwoFingerMidYRef.current = null;
             onTouchMove(e);
         }
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
-        lastTwoFingerDistanceRef.current = null;
+        lastTwoFingerMidYRef.current = null; // Finger count changed: restart the scroll baseline
         onTouchEnd(e);
     };
 
@@ -153,7 +152,7 @@ export default function Touchpad({
                     className="flex items-center justify-center mt-2 opacity-70 pointer-events-none select-none text-text whitespace-pre-wrap font-light absolute left-0 right-0 top-1/2 translate-y-3 w-full z-10 text-center"
                     aria-hidden="true"
                 >
-                    Tap to Click
+                    Tap to Click · Two fingers to scroll
                 </Typography>
             )}
 

@@ -139,10 +139,10 @@ export default function LiveCapture() {
         mouseHandler.addScroll(-e.deltaY * 0.01);
     }
 
-    // Handle scroll from touch pinch gesture
-    function onTouchScroll(scrollAmount: number) {
+    // Handle scroll from the two-finger touchpad gesture (already in wheel steps)
+    function onTouchScroll(scrollSteps: number) {
         if (!captureMouse) return;
-        mouseHandler.addScroll(scrollAmount * 0.01); // Scale touch scroll amount to report units
+        mouseHandler.addScroll(scrollSteps);
     }
 
     // Touch event handlers for mobile touchpad.
@@ -167,6 +167,10 @@ export default function LiveCapture() {
     function onTouchMove(e: TouchEvent) {
         if (!captureMouse || !isTouching.current || !touchStartPos.current) return;
         e.preventDefault();
+
+        // Once a second finger has joined, the gesture is a scroll: don't move the cursor
+        // again until every finger lifts (the finger left behind would jump it otherwise)
+        if (gestureMultiTouch.current) return;
 
         const touch = e.touches[0];
 
