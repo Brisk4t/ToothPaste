@@ -20,7 +20,6 @@ SecureSession::SecureSession() : sharedReady(false), aesKeyReady(false)
 {
     // PSA Crypto initialization handled in init() method
     private_key_id = 0;
-    mbedtls_gcm_init(&gcm);
     memset(sharedSecret, 0, ENC_KEYSIZE);
     memset(aesKey, 0, ENC_KEYSIZE);
 }
@@ -38,8 +37,53 @@ SecureSession::~SecureSession()
     memset(sharedSecret, 0, ENC_KEYSIZE);
     memset(aesKey, 0, ENC_KEYSIZE);
     aesKeyReady = false;
+}
 
-    mbedtls_gcm_free(&gcm);
+// Import raw AES key bytes as a volatile PSA key usable for one AES-GCM operation
+static psa_status_t importGcmKey(const uint8_t* keyBytes, size_t keyLen, psa_key_usage_t usage, psa_key_id_t* keyId)
+{
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_AES);
+    psa_set_key_bits(&attributes, keyLen * 8);
+    psa_set_key_usage_flags(&attributes, usage);
+    psa_set_key_algorithm(&attributes, PSA_ALG_GCM); // PSA_ALG_GCM uses the full 16-byte tag
+    return psa_import_key(&attributes, keyBytes, keyLen, keyId);
+}
+
+// HMAC-SHA256 over the concatenation of the given message parts (PSA MAC API).
+// Replaces mbedtls_md_hmac*, which Mbed TLS 4 (ESP-IDF 6) made private.
+static int hmacSha256(const uint8_t* key, size_t keyLen,
+    const uint8_t* const parts[], const size_t partLens[], size_t partCount,
+    uint8_t out[32])
+{
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_HMAC);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_SIGN_MESSAGE);
+    psa_set_key_algorithm(&attributes, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+
+    psa_key_id_t keyId = 0;
+    psa_status_t status = psa_import_key(&attributes, key, keyLen, &keyId);
+    if (status != PSA_SUCCESS)
+        return (int)status;
+
+    // Stream every non-empty part into one MAC computation
+    psa_mac_operation_t op = PSA_MAC_OPERATION_INIT;
+    status = psa_mac_sign_setup(&op, keyId, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+    for (size_t i = 0; status == PSA_SUCCESS && i < partCount; i++) {
+        if (partLens[i] > 0)
+            status = psa_mac_update(&op, parts[i], partLens[i]);
+    }
+
+    size_t macLen = 0;
+    if (status == PSA_SUCCESS) {
+        status = psa_mac_sign_finish(&op, out, 32, &macLen);
+    }
+    else {
+        psa_mac_abort(&op);
+    }
+
+    psa_destroy_key(keyId);
+    return (status == PSA_SUCCESS) ? 0 : (int)status;
 }
 
 // Initialize PSA Crypto subsystem
@@ -441,23 +485,33 @@ int SecureSession::encrypt(
         return -1;
     }
 
-    // Use the session AES key for encryption
-    mbedtls_gcm_init(&gcm);
-    int ret = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, aesKey, ENC_KEYSIZE * 8);
-    if (ret != 0)
-        return ret;
+    if (plaintext_len > MAX_AEAD_LEN) {
+        ESP_LOGE(TAG, "Plaintext too long for encrypt: %u", (unsigned)plaintext_len);
+        return -1;
+    }
 
-    // Generate ciphertext using GCM to ensure data integrity
-    ret = mbedtls_gcm_crypt_and_tag(&gcm, MBEDTLS_GCM_ENCRYPT,
-        plaintext_len,
+    // Use the session AES key for encryption
+    psa_key_id_t keyId = 0;
+    status = importGcmKey(aesKey, ENC_KEYSIZE, PSA_KEY_USAGE_ENCRYPT, &keyId);
+    if (status != PSA_SUCCESS)
+        return (int)status;
+
+    // PSA writes ciphertext || tag into one buffer; split it into the two outputs
+    uint8_t sealed[MAX_AEAD_LEN + TAG_SIZE];
+    size_t sealedLen = 0;
+    status = psa_aead_encrypt(keyId, PSA_ALG_GCM,
         iv, IV_SIZE,
         nullptr, 0, // no additional data
-        plaintext,
-        ciphertext,
-        TAG_SIZE,
-        tag);
-    mbedtls_gcm_free(&gcm);
-    return ret;
+        plaintext, plaintext_len,
+        sealed, sizeof(sealed), &sealedLen);
+    psa_destroy_key(keyId);
+
+    if (status != PSA_SUCCESS || sealedLen != plaintext_len + TAG_SIZE)
+        return (status != PSA_SUCCESS) ? (int)status : -1;
+
+    memcpy(ciphertext, sealed, plaintext_len);
+    memcpy(tag, sealed + plaintext_len, TAG_SIZE);
+    return 0;
 }
 
 // Decrypt an encrypted string
@@ -469,26 +523,39 @@ int SecureSession::decrypt(
     uint8_t* plaintext_out,
     const char* base64pubKey)
 {
-    // Use the session AES key for decryption
-    mbedtls_gcm_init(&gcm);
-    int ret = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, aesKey, ENC_KEYSIZE * 8);
-    if (ret != 0)
-        return ret;
+    if (ciphertext_len > MAX_AEAD_LEN) {
+        ESP_LOGE(TAG, "Ciphertext too long for decrypt: %u", (unsigned)ciphertext_len);
+        return -1;
+    }
 
-    // Decrypt the ciphertext using the AES key
-    ret = mbedtls_gcm_auth_decrypt(&gcm,
-        ciphertext_len,
+    // Use the session AES key for decryption
+    psa_key_id_t keyId = 0;
+    psa_status_t status = importGcmKey(aesKey, ENC_KEYSIZE, PSA_KEY_USAGE_DECRYPT, &keyId);
+    if (status != PSA_SUCCESS)
+        return (int)status;
+
+    // PSA expects ciphertext || tag as one input buffer
+    uint8_t sealed[MAX_AEAD_LEN + TAG_SIZE];
+    memcpy(sealed, ciphertext, ciphertext_len);
+    memcpy(sealed + ciphertext_len, tag, TAG_SIZE);
+
+    // Decrypt and verify the tag; plaintext_out must hold ciphertext_len + 1 bytes
+    size_t plainLen = 0;
+    status = psa_aead_decrypt(keyId, PSA_ALG_GCM,
         iv, IV_SIZE,
         nullptr, 0,
-        tag,
-        TAG_SIZE,
-        ciphertext,
-        plaintext_out
-    );
-    mbedtls_gcm_free(&gcm);
+        sealed, ciphertext_len + TAG_SIZE,
+        plaintext_out, ciphertext_len, &plainLen);
+    psa_destroy_key(keyId);
+
+    if (status != PSA_SUCCESS) {
+        memset(plaintext_out, 0, ciphertext_len); // Never hand out unauthenticated plaintext
+        plaintext_out[ciphertext_len] = '\0';
+        return (int)status;
+    }
 
     plaintext_out[ciphertext_len] = '\0';
-    return ret;
+    return 0;
 }
 
 // Decrypt a toothPaste_DataPacket and return the plaintext bytes in decrypted_out
@@ -632,15 +699,14 @@ int SecureSession::hkdf_sha256(const uint8_t* salt, size_t salt_len,
     int ret = 0;
     uint8_t pre_key[32]; // SHA-256 output size
 
-    // Initialize the hashing context for mbedtls - use SHA256
-    const mbedtls_md_info_t* md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-    if (!md)
-        return -1;
-
     // IKM = Input Key Material
     // HKDF-Extract: pre_key = HMAC(salt, IKM) [IKM is shared secret in case of ECDH]
-    if ((ret = mbedtls_md_hmac(md, salt, salt_len, ikm, ikm_len, pre_key)) != 0)
-        return ret;
+    {
+        const uint8_t* parts[] = { ikm };
+        const size_t lens[] = { ikm_len };
+        if ((ret = hmacSha256(salt, salt_len, parts, lens, 1, pre_key)) != 0)
+            return ret;
+    }
 
     // HKDF-Expand
     size_t hash_len = 32;
@@ -654,21 +720,14 @@ int SecureSession::hkdf_sha256(const uint8_t* salt, size_t salt_len,
 
     for (size_t i = 0; i < n; i++)
     {
-        // Create a new context instance for each iteration
-        mbedtls_md_context_t ctx;
-        mbedtls_md_init(&ctx);
-        mbedtls_md_setup(&ctx, md, 1); // HMAC
-
-        mbedtls_md_hmac_starts(&ctx, pre_key, hash_len);
-
-        // Update the temp key (t)
-        if (i != 0)
-            mbedtls_md_hmac_update(&ctx, t, t_len);
-
-        mbedtls_md_hmac_update(&ctx, info, info_len);
-        mbedtls_md_hmac_update(&ctx, &counter, 1);
-        mbedtls_md_hmac_finish(&ctx, t);
-        mbedtls_md_free(&ctx);
+        // T(i) = HMAC(PRK, T(i-1) || info || counter); T(0) is empty
+        const uint8_t* parts[] = { t, info, &counter };
+        const size_t lens[] = { (i != 0) ? t_len : 0, info_len, 1 };
+        if ((ret = hmacSha256(pre_key, hash_len, parts, lens, 3, t)) != 0) {
+            memset(pre_key, 0, sizeof(pre_key));
+            memset(t, 0, sizeof(t));
+            return ret;
+        }
 
         size_t to_copy = (pos + hash_len > okm_len) ? (okm_len - pos) : hash_len;
         memcpy(okm + pos, t, to_copy);
@@ -677,6 +736,9 @@ int SecureSession::hkdf_sha256(const uint8_t* salt, size_t salt_len,
         counter++;
     }
 
+    // Wipe intermediate key material
+    memset(pre_key, 0, sizeof(pre_key));
+    memset(t, 0, sizeof(t));
     return 0;
 }
 

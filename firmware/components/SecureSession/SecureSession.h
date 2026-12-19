@@ -2,9 +2,7 @@
 #include <string>
 #include <esp_log.h>
 #include <psa/crypto.h>
-#include <mbedtls/gcm.h>
-#include <mbedtls/md.h>
-#include <mbedtls/sha256.h>
+#include <mbedtls/md.h>      // Hash-only API (MD5 peer label); public in Mbed TLS 3.6 and 4.x
 #include <mbedtls/base64.h>
 
 #ifndef USE_SOFTWARE_CRYPTO
@@ -26,6 +24,7 @@ public:
     
     static constexpr size_t IV_SIZE = 12;        // Recommended IV size for AES-GCM
     static constexpr size_t TAG_SIZE = 16;       // AES-GCM authentication tag size
+    static constexpr size_t MAX_AEAD_LEN = 256;  // Largest plaintext/ciphertext accepted by encrypt()/decrypt()
     static constexpr size_t HEADER_SIZE = 4;     // Size of the header  [packetId(0), slowmode(1), packetNumber(2), totalPackets(3)]
     
     static constexpr size_t MAX_PAIRED_DEVICES = 5; // Number of devices that can be registered as 'transmitters' at once
@@ -84,8 +83,6 @@ public:
 
 private:
 
-    // The gcm context 
-    mbedtls_gcm_context gcm;
     uint8_t sharedSecret[ENC_KEYSIZE]; // Shared secret buffer (RAM in software mode; stays in ATECC TempKey on hardware)
 
 #ifndef USE_SOFTWARE_CRYPTO
