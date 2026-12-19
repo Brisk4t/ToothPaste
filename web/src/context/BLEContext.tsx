@@ -83,21 +83,36 @@ export function BLEProvider({ children }: { children: ReactNode }) {
     const { loadKeys, createEncryptedPackets } = useContext(ECDHContext)!;
     const readyToReceive = useRef<ReadySignal>({ promise: null, resolve: null });
 
+    const sendChainRef = useRef<Promise<void>>(Promise.resolve());
+
+    // Run a send task after every previously queued send has settled
+    const enqueueSend = (task: () => Promise<void>): Promise<void> => {
+        const next = sendChainRef.current.then(task, task);
+        sendChainRef.current = next.catch(() => {});
+        return next;
+    };
+
     // Send a text string as a byte array without encryption
-    const sendUnencrypted = async (inputString: string): Promise<void> => {
+    const sendUnencrypted = (inputString: string): Promise<void> => enqueueSend(async () => {
         try {
             const packetData = createUnencryptedPacket(inputString);
             await pktCharRef.current!.writeValueWithoutResponse(packetData);
         } catch (error) {
             console.error("Error sending AUTH packet", error);
         }
-    };
+    });
 
     // Encrypt and send untyped data stream (string, array, etc.) with a random IV and GCM tag added, chunk data if too large
     // inputPayload can be a single payload or an array of payloads
     // Uses a FIFO queue where encryption produces packets and sending consumes them concurrently
     // (encoding into protobuf must be done by the calling function)
-    const sendEncrypted = async (inputPayload: unknown, prefix = 0): Promise<void> => {
+    // Sends are serialized through enqueueSend so packets from different callers
+    // (mouse, keyboard, VERIFY) never interleave or overlap on the characteristic
+    const sendEncrypted = (inputPayload: unknown, prefix = 0): Promise<void> =>
+        enqueueSend(() => sendEncryptedNow(inputPayload, prefix));
+
+    // Encrypt and write the payload immediately (callers go through sendEncrypted)
+    const sendEncryptedNow = async (inputPayload: unknown, prefix = 0): Promise<void> => {
         // Read the characteristic through the ref: this function may be invoked
         // from notification listeners that close over an older render, where the
         // pktCharacteristic state is still null

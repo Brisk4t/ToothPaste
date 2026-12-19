@@ -10,7 +10,7 @@ import KeyboardMouse from "../components/inputComponents/keyboardMouse";
 import { LeftButtonColumn, RightButtonColumn } from "../components/inputComponents/sharedComponents";
 import { useInputController } from "../services/inputHandlers/liveCaptureHooks";
 
-import { mouseHandler } from "../services/inputHandlers/mouseHandler";
+import { MouseHandler, BUTTON_PRESS, BUTTON_RELEASE } from "../services/inputHandlers/mouseHandler";
 import { keyboardHandler } from "../services/inputHandlers/keyboardHandler";
 
 interface Point {
@@ -46,8 +46,17 @@ export default function LiveCapture() {
     // Mouse Vars
     const mouseStartPos = useRef<Point | null>(null);
     const isMouseTracking = useRef(false);
-    const REPORT_INTERVAL_MS = 100;
     const [captureMouse, setCaptureMouse] = useState(false);
+
+    // Streams motion, scroll and clicks to the device; reads sendEncrypted through a ref
+    // so the streamer (and its pacing state) survives re-renders
+    const sendEncryptedRef = useRef(sendEncrypted);
+    sendEncryptedRef.current = sendEncrypted;
+    const mouseHandlerRef = useRef<MouseHandler | null>(null);
+    if (!mouseHandlerRef.current) {
+        mouseHandlerRef.current = new MouseHandler(() => sendEncryptedRef.current);
+    }
+    const mouseHandler = mouseHandlerRef.current;
 
     // Touch Vars
     const touchStartPos = useRef<Point | null>(null);
@@ -60,21 +69,8 @@ export default function LiveCapture() {
     const TAP_MOVE_TOLERANCE = 10; // pixels - finger jitter within this still counts as a tap
 
 
-
-    const displacementList = useRef<Point[]>([]);
-
-    // Mouse polling logic - wrapped in useEffect to prevent memory leaks in React 19
-    useEffect(() => {
-        const intervalId = setInterval(() => {
-            //if (captureMouse && (tDisplacement.current.x !== 0 || tDisplacement.current.y !== 0)) {
-            if (displacementList.current.length > 0) {
-                //sendMouseReport(tDisplacement.current.x, tDisplacement.current.y, false, false);
-                sendMouseReport(0, 0);
-            }
-        }, REPORT_INTERVAL_MS);
-
-        return () => clearInterval(intervalId);
-    }, [captureMouse, sendMouseReport]);
+    // Drop any pending mouse input when leaving the page
+    useEffect(() => () => mouseHandler.reset(), [mouseHandler]);
 
     // On click logic
     function onMouseDown(e: MouseEvent<HTMLInputElement>) {
@@ -83,20 +79,20 @@ export default function LiveCapture() {
         isMouseTracking.current = true;
 
         if (captureMouse) {
-            if (e.button == 0) mouseHandler.sendMouseClick(1, 0, sendEncrypted); // Send left click
+            if (e.button == 0) mouseHandler.setButtons(BUTTON_PRESS, 0); // Left press
             if (e.button == 2) {
                 e.preventDefault();
-                mouseHandler.sendMouseClick(0, 1, sendEncrypted);
+                mouseHandler.setButtons(0, BUTTON_PRESS); // Right press
             }
         }
     }
 
     function onMouseUp(e: MouseEvent<HTMLInputElement>) {
         if (!isFocused) return; // Only capture when focused
-        if (e.button == 0) mouseHandler.sendMouseClick(2, 0, sendEncrypted); // Send left click
+        if (e.button == 0) mouseHandler.setButtons(BUTTON_RELEASE, 0); // Left release
         if (e.button == 2) {
             e.preventDefault();
-            mouseHandler.sendMouseClick(0, 2, sendEncrypted);
+            mouseHandler.setButtons(0, BUTTON_RELEASE); // Right release
         }
     }
 
@@ -125,10 +121,10 @@ export default function LiveCapture() {
             return;
         }
 
-        // Calculate displacement and add to list
+        // Calculate displacement and hand it to the streamer
         const displacementX = e.clientX - mouseStartPos.current!.x;
         const displacementY = e.clientY - mouseStartPos.current!.y;
-        displacementList.current.push({ x: displacementX, y: displacementY });
+        mouseHandler.addMotion(displacementX, displacementY);
 
         // Update start position for next calculation
         mouseStartPos.current = { x: e.clientX, y: e.clientY };
@@ -139,15 +135,14 @@ export default function LiveCapture() {
         if (!isFocused || !captureMouse) return; // Only capture when focused and enabled  
         e.preventDefault(); // Prevent page scrolling
 
-        var reportDelta = -e.deltaY * 0.01; // Scale down the scroll delta
-        mouseHandler.sendMouseScroll(reportDelta, sendEncrypted);
+        // Scale down the scroll delta; fractions accumulate in the streamer
+        mouseHandler.addScroll(-e.deltaY * 0.01);
     }
 
     // Handle scroll from touch pinch gesture
     function onTouchScroll(scrollAmount: number) {
         if (!captureMouse) return;
-        const reportDelta = scrollAmount * 0.01; // Scale touch scroll amount to report delta
-        mouseHandler.sendMouseScroll(reportDelta, sendEncrypted);
+        mouseHandler.addScroll(scrollAmount * 0.01); // Scale touch scroll amount to report units
     }
 
     // Touch event handlers for mobile touchpad.
@@ -191,8 +186,8 @@ export default function LiveCapture() {
         const displacementX = touch.clientX - touchStartPos.current.x;
         const displacementY = touch.clientY - touchStartPos.current.y;
 
-        // Add displacement to list for batched reporting
-        displacementList.current.push({ x: displacementX, y: displacementY });
+        // Hand displacement to the streamer for paced reporting
+        mouseHandler.addMotion(displacementX, displacementY);
 
         // Update position for next calculation
         touchStartPos.current = { x: touch.clientX, y: touch.clientY };
@@ -213,16 +208,15 @@ export default function LiveCapture() {
         gestureStartPos.current = null;
 
         if (isTap && captureMouse) {
-            mouseHandler.sendMouseClick(1, 0, sendEncrypted); // Left click down
-            setTimeout(() => mouseHandler.sendMouseClick(2, 0, sendEncrypted), 50); // Left click up
+            mouseHandler.setButtons(BUTTON_PRESS, 0); // Left click down
+            setTimeout(() => mouseHandler.setButtons(BUTTON_RELEASE, 0), 50); // Left click up
         }
     }
 
-    // Make a mouse packet and send it
+    // Button/scroll report from the on-screen mouse buttons
     function sendMouseReport(LClick: number, RClick: number, scrollDelta = 0) {
-        const mouseFrames = displacementList.current.slice(0, 8);
-        mouseHandler.sendMouseReport(mouseFrames, LClick, RClick, scrollDelta, sendEncrypted);
-        displacementList.current = []; // reset list
+        mouseHandler.setButtons(LClick, RClick);
+        if (scrollDelta) mouseHandler.addScroll(scrollDelta);
     }
 
     // Helper function to send keyboard shortcuts
