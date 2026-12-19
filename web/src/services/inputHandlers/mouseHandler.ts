@@ -34,6 +34,8 @@ export class MouseHandler {
     private dx = 0;
     private dy = 0;
     private wheel = 0;
+    private afterDx = 0; // Motion queued behind a pending button change
+    private afterDy = 0;
     private buttonEvents: ButtonEvent[] = [];
     private sending = false;
     private timer: ReturnType<typeof setTimeout> | null = null;
@@ -44,6 +46,12 @@ export class MouseHandler {
 
     // Add relative pointer motion (CSS pixels, may be fractional)
     addMotion(x: number, y: number): void {
+        // Hold motion back while a button change is queued so it can't ride along before it
+        if (this.buttonEvents.length > 0) {
+            this.afterDx += x;
+            this.afterDy += y;
+            return; // The pending button change already has a send scheduled
+        }
         this.dx += x;
         this.dy += y;
         this.schedule(false);
@@ -67,6 +75,7 @@ export class MouseHandler {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
         this.dx = this.dy = this.wheel = 0;
+        this.afterDx = this.afterDy = 0;
         this.buttonEvents = [];
     }
 
@@ -104,6 +113,13 @@ export class MouseHandler {
         // One button event per packet so press/release pairs are never collapsed
         const button = this.buttonEvents.shift() ?? { left: BUTTON_NONE, right: BUTTON_NONE };
         const frames: MouseFrame[] = (x !== 0 || y !== 0) ? [{ x, y }] : [];
+
+        // Last queued button change is going out: motion held behind it can follow next
+        if (this.buttonEvents.length === 0) {
+            this.dx += this.afterDx;
+            this.dy += this.afterDy;
+            this.afterDx = this.afterDy = 0;
+        }
 
         this.lastSendAt = performance.now();
         try {

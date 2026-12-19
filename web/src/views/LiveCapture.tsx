@@ -65,8 +65,13 @@ export default function LiveCapture() {
     const gestureStartTime = useRef(0);
     const gestureMoved = useRef(false); // Finger travelled past TAP_MOVE_TOLERANCE, so it's a drag
     const gestureMultiTouch = useRef(false); // A second finger joined, so it's a scroll
+    const lastTapEndTime = useRef(0); // When the last tap lifted (0 = no tap to follow up)
+    const dragCandidate = useRef(false); // Touch came soon after a tap: moving it starts a drag
+    const dragHold = useRef(false); // Left button held down by a tap-and-drag
+    const tapReleaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null); // Pending tap click release
     const TAP_MAX_DURATION = 250; // ms - longer presses aren't taps
     const TAP_MOVE_TOLERANCE = 10; // pixels - finger jitter within this still counts as a tap
+    const DOUBLE_TAP_WINDOW = 300; // ms - a touch this soon after a tap lifts can tap-and-drag
 
 
     // Drop any pending mouse input when leaving the page
@@ -148,9 +153,12 @@ export default function LiveCapture() {
     // Touch event handlers for mobile touchpad.
     // Works like a laptop touchpad: each tap sends one click, so two quick taps reach the
     // host as a double click. A tap is one finger, lifted quickly, that barely moved.
+    // Tap-and-drag: touch again shortly after a tap and move, and the left button is held
+    // until the finger lifts. A quick second tap is still a double click.
     function onTouchStart(e: TouchEvent) {
         if (e.touches.length > 1) {
             gestureMultiTouch.current = true; // Second finger down: a scroll, never a tap
+            dragCandidate.current = false; // ...and not a tap-and-drag either
             return;
         }
 
@@ -162,6 +170,10 @@ export default function LiveCapture() {
         gestureMoved.current = false;
         gestureMultiTouch.current = false;
         isTouching.current = true;
+
+        dragCandidate.current =
+            captureMouse && lastTapEndTime.current !== 0 && Date.now() - lastTapEndTime.current <= DOUBLE_TAP_WINDOW;
+        lastTapEndTime.current = 0;
     }
 
     function onTouchMove(e: TouchEvent) {
@@ -183,6 +195,20 @@ export default function LiveCapture() {
             );
             if (distanceFromStart < TAP_MOVE_TOLERANCE) return;
             gestureMoved.current = true;
+
+            // Tap-and-drag: hold the left button before any of this touch's motion goes out
+            if (dragCandidate.current) {
+                dragCandidate.current = false;
+                // The previous tap's release may still be waiting: send it first so the host
+                // sees the click end before the drag's press
+                if (tapReleaseTimer.current) {
+                    clearTimeout(tapReleaseTimer.current);
+                    tapReleaseTimer.current = null;
+                    mouseHandler.setButtons(BUTTON_RELEASE, 0);
+                }
+                mouseHandler.setButtons(BUTTON_PRESS, 0);
+                dragHold.current = true;
+            }
         }
 
         // touchStartPos is still the landing spot on the first move past the tolerance,
@@ -211,9 +237,23 @@ export default function LiveCapture() {
         touchStartPos.current = null;
         gestureStartPos.current = null;
 
+        dragCandidate.current = false;
+
+        // End of a tap-and-drag (or a cancelled one): always let go of the held button
+        if (dragHold.current) {
+            dragHold.current = false;
+            mouseHandler.setButtons(BUTTON_RELEASE, 0);
+            return;
+        }
+
         if (isTap && captureMouse) {
             mouseHandler.setButtons(BUTTON_PRESS, 0); // Left click down
-            setTimeout(() => mouseHandler.setButtons(BUTTON_RELEASE, 0), 50); // Left click up
+            tapReleaseTimer.current = setTimeout(() => {
+                tapReleaseTimer.current = null;
+                mouseHandler.setButtons(BUTTON_RELEASE, 0); // Left click up
+            }, 50);
+            // Opens the window for a tap-and-drag (including after a double click's second tap)
+            lastTapEndTime.current = Date.now();
         }
     }
 
