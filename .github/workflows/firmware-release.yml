@@ -36,7 +36,7 @@ jobs:
       - name: Build firmware (${{ matrix.config }})
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.5.4
+          esp_idf_version: v6.1
           target: esp32s3
           path: firmware
           # Remove the committed sdkconfig so idf.py starts from our defaults file,
