@@ -30,6 +30,8 @@ export interface ECDHContextValue {
     ) => AsyncGenerator<DataPacket>;
     loadKeys: (clientID: string, salt?: Uint8Array<ArrayBuffer>) => Promise<void>;
     processPeerKeyAndGenerateSharedSecret: (peerKeyBase64: string, deviceMacAddress: string) => Promise<string>;
+    beginCodePairingKeys: () => Promise<Uint8Array<ArrayBuffer>>;
+    finishCodePairingKeys: (devicePublicKey: Uint8Array, deviceMacAddress: string) => Promise<void>;
 }
 
 // Shared context for ECDH operations
@@ -443,6 +445,29 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
+    /**
+     * Code pairing, step 1: make our key pair before the PAKE runs, because our
+     * public key is part of the CPace transcript.
+     * @returns Our uncompressed public key (65 bytes)
+     */
+    const beginCodePairingKeys = async (): Promise<Uint8Array<ArrayBuffer>> => {
+        await generateECDHKeyPair();
+        return new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.current!.publicKey));
+    };
+
+    /**
+     * Code pairing, step 2: the device's key arrived authenticated by the code.
+     * Store it and the ECDH shared secret exactly like a typed-key pairing, so
+     * the CHALLENGE/VERIFY that follows (and every reconnect) works unchanged.
+     * @param devicePublicKey - Compressed P-256 key (33 bytes) from CODE_PAIR_RESPONSE
+     */
+    const finishCodePairingKeys = async (devicePublicKey: Uint8Array, deviceMacAddress: string): Promise<void> => {
+        const peerPublicKeyObject = await importPeerPublicKey(decompressKey(devicePublicKey));
+        await savePeerPublicKey(await crypto.subtle.exportKey('raw', peerPublicKeyObject), deviceMacAddress);
+        const sharedSecret = await deriveSharedSecret(peerPublicKeyObject);
+        await saveKeys(deviceMacAddress, sharedSecret);
+    };
+
     // Context Provider return
     const contextValue: ECDHContextValue = useMemo(() => ({
         keyPair,
@@ -460,6 +485,8 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         createEncryptedPackets,
         loadKeys,
         processPeerKeyAndGenerateSharedSecret,
+        beginCodePairingKeys,
+        finishCodePairingKeys,
     }), []);
 
     return (

@@ -14,6 +14,7 @@
     "@lexical/selection": "^0.39.0",
     "@lexical/utils": "^0.39.0",
     "@material-tailwind/react": "^3.0.0-beta.24",
+    "@noble/curves": "2.5.1",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.4.2",
     "@testing-library/dom": "^10.4.1",

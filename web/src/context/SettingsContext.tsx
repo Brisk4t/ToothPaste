@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { fromBinary } from "@bufbuild/protobuf";
 import { BLEContext, ConnectionStatus } from "./BLEContext";
 import { ECDHContext } from "./ECDHContext";
-import { createSettingsGetPacket, createSettingsSetPacket } from "../services/packetService/packetFunctions";
+import { createSettingsGetPacket, createSettingsSetPacket, isVersionCompatible } from "../services/packetService/packetFunctions";
 import * as ToothPacketPB from "../services/packetService/toothpacket/toothpacket_pb.js";
 import type { SettingDescriptor, SettingsResponse } from "../services/packetService/toothpacket/toothpacket_pb.js";
 
@@ -12,8 +12,11 @@ export const SETTING_IDS = {
     MOUSE_SENSITIVITY: 4,
 } as const;
 
-// How long to wait for each settings reply; no reply means the firmware has no settings
+// How long to wait for each settings reply
 const RESPONSE_TIMEOUT_MS = 3000;
+
+// First firmware with settings
+const SETTINGS_MIN_FIRMWARE = "0.11.0";
 
 export interface DeviceSetting {
     descriptor: SettingDescriptor;
@@ -47,7 +50,7 @@ function describeStatus(status: ToothPacketPB.SettingsResponse_Status): string {
 
 // Device settings, loaded from the device once the connection is verified
 export function SettingsProvider({ children }: { children: ReactNode }) {
-    const { status, sendEncrypted, waitForResponse } = useContext(BLEContext)!;
+    const { status, firmwareVersion, sendEncrypted, waitForResponse, refreshPairingMode } = useContext(BLEContext)!;
     const { decryptPayload } = useContext(ECDHContext)!;
     const [settings, setSettings] = useState<DeviceSetting[]>([]);
     const [loadState, setLoadState] = useState<SettingsLoadState>("idle");
@@ -74,6 +77,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     // Fetch every setting's descriptor and value, one by one
     const reload = useCallback(async () => {
         const connection = connectionRef.current;
+        if (firmwareVersion && !isVersionCompatible(firmwareVersion, [SETTINGS_MIN_FIRMWARE + "^"])) {
+            setLoadState("unsupported");
+            return;
+        }
         setLoadState("loading");
         setError(null);
         try {
@@ -95,7 +102,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             setLoadState(timedOut ? "unsupported" : "error");
             setError(timedOut ? null : (e instanceof Error ? e.message : String(e)));
         }
-    }, [request]);
+    }, [request, firmwareVersion]);
 
     // Change one setting; resolves once the device has saved it, throws if refused
     const setValue = useCallback(async (id: number, value: number) => {
@@ -107,7 +114,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         if (response.status !== ToothPacketPB.SettingsResponse_Status.OK) {
             throw new Error(describeStatus(response.status));
         }
-    }, [request]);
+        // Some settings change what the device advertises (e.g. its pairing mode)
+        await refreshPairingMode();
+    }, [request, refreshPairingMode]);
 
     const getValue = useCallback((id: number) => settings.find((s) => s.descriptor.id === id)?.value, [settings]);
 

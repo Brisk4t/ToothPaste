@@ -1,6 +1,6 @@
 import { create, toBinary, fromBinary } from "@bufbuild/protobuf";
 import * as ToothPacketPB from './toothpacket/toothpacket_pb.js';
-import type { EncryptedData, ResponsePacket } from './toothpacket/toothpacket_pb.js';
+import type { DataPacket_PacketID, EncryptedData, ResponsePacket } from './toothpacket/toothpacket_pb.js';
 
 export interface MouseFrameLike {
     x: number;
@@ -23,6 +23,18 @@ export function createUnencryptedPacket(inputString: string): Uint8Array<ArrayBu
     unencryptedPacket.iv = new Uint8Array(12); // Empty IV for unencrypted packet
 
     return toBinary(ToothPacketPB.DataPacketSchema, unencryptedPacket);
+}
+
+// Build an unencrypted code-pairing DataPacket (payload travels in encryptedData)
+export function createCodePairPacket(packetID: DataPacket_PacketID, payload: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    const packet = create(ToothPacketPB.DataPacketSchema, {
+        packetID,
+        encryptedData: payload,
+        dataLen: payload.length,
+        packetNumber: 1,
+        totalPackets: 1,
+    });
+    return toBinary(ToothPacketPB.DataPacketSchema, packet);
 }
 
 // Return an EncryptedData packet containing a MousePacket

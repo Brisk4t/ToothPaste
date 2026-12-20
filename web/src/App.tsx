@@ -8,7 +8,7 @@ import LiveCapture from "./views/LiveCapture";
 import { BLEProvider } from "./context/BLEContext";
 import { SettingsProvider } from "./context/SettingsContext";
 import SettingsOverlay from "./components/overlays/SettingsOverlay";
-import ECDHOverlay from "./components/overlays/ECDHOverlay";
+import PairingOverlay from "./components/overlays/PairingOverlay";
 import UpdateController from "./components/overlays/UpdateOverlay";
 import QuickStartOverlay from "./components/overlays/QuickStartOverlay";
 import GridBackground from './components/shared/GridBackground';
@@ -26,7 +26,7 @@ function App() {
     // cast to a loose component type at the render site rather than widening each
     // overlay's own prop types to accept props they don't use.
     const overlays: Record<string, ComponentType<any>> = {
-      pair: ECDHOverlay,
+      pair: PairingOverlay,
       settings: SettingsOverlay,
       update: UpdateController,
       quickstart: QuickStartOverlay,
