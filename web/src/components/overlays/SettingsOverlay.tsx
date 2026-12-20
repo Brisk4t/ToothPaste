@@ -51,7 +51,7 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     if (descriptor.type === SettingDescriptor_Type.ACTION) {
         // A button that runs the action (value 1); destructive ones ask first
         const run = () => { setConfirming(false); void save(1); };
-        const buttonClass = "normal-case font-header px-3 py-1.5 shrink-0 disabled:opacity-60";
+        const buttonClass = "border-none normal-case font-header px-3 py-1.5 shrink-0 disabled:opacity-60";
         control = confirming ? (
             <div className="flex items-center gap-2 shrink-0">
                 <Typography className="text-orange font-body text-sm">Are you sure?</Typography>
@@ -160,9 +160,11 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
         }
     }, [device, onChangeOverlay]);
 
-    // Group settings in the order the device lists them
+    // Group settings in the order the device lists them; action buttons go last, below every group
     const groups: { name: string; items: DeviceSetting[] }[] = [];
+    const actions = settings.filter((s) => s.descriptor.type === SettingDescriptor_Type.ACTION);
     for (const setting of settings) {
+        if (setting.descriptor.type === SettingDescriptor_Type.ACTION) continue;
         const name = setting.descriptor.group || "General";
         let group = groups.find((g) => g.name === name);
         if (!group) {
@@ -226,6 +228,14 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                             ))}
                         </div>
                     ))}
+
+                    {loadState === "ready" && actions.length > 0 && (
+                        <div className="mt-5 border-t border-ash">
+                            {actions.map((setting) => (
+                                <SettingRow key={setting.descriptor.id} setting={setting} />
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
