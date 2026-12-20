@@ -30,9 +30,14 @@ interface DesktopBoxProps {
     onScreenMouseLeave?: (e: MouseEvent<HTMLDivElement>) => void;
     onScreenMouseDown?: (e: MouseEvent<HTMLDivElement>) => void;
     screenRef?: Ref<HTMLDivElement>;
-    cursorPos?: CursorPos | null;
-    // Incremented once per click on the paired box - used to fire a one-shot ripple here.
+    // The simulated cursor is shown when a ref is given. Its position is written to the
+    // element directly by the owner (no re-render per move); this is only where it starts.
+    cursorRef?: Ref<SVGSVGElement>;
+    initialCursorPos?: CursorPos;
+    // Incremented once per click on the paired box - used to fire a one-shot ripple here,
+    // at ripplePos.
     clickPulse?: number;
+    ripplePos?: CursorPos;
     mediaOverlay?: MediaOverlayState | null;
     // Bumped on every press so the HUD remounts (restarting its fadeout) even on repeat presses.
     mediaOverlayKey?: number;
@@ -53,8 +58,10 @@ export default function DesktopBox({
     onScreenMouseLeave,
     onScreenMouseDown,
     screenRef,
-    cursorPos,
+    cursorRef,
+    initialCursorPos,
     clickPulse,
+    ripplePos,
     mediaOverlay,
     mediaOverlayKey,
     notepadOpen,
@@ -65,7 +72,7 @@ export default function DesktopBox({
     onNotepadPaste,
     notepadRef,
 }: DesktopBoxProps) {
-    const showCursor = !!cursorPos;
+    const showCursor = !!cursorRef;
     const [startMenuOpen, setStartMenuOpen] = useState(false);
 
     return (
@@ -172,11 +179,13 @@ export default function DesktopBox({
                 </div>
 
                 {/* Simulated cursor, driven by the paired box's mouse tracking */}
-                {showCursor && cursorPos && (
+                {/* No CSS transition: it trailed the real pointer by up to 75 ms on every move */}
+                {showCursor && (
                     <svg
+                        ref={cursorRef}
                         viewBox="0 0 24 24"
-                        className="absolute h-5 w-5 pointer-events-none z-30 -translate-x-[2px] -translate-y-[2px] transition-[left,top] duration-75 ease-out"
-                        style={{ left: `${cursorPos.x}%`, top: `${cursorPos.y}%` }}
+                        className="absolute h-5 w-5 pointer-events-none z-30 -translate-x-[2px] -translate-y-[2px] will-change-[left,top]"
+                        style={{ left: `${initialCursorPos?.x ?? 50}%`, top: `${initialCursorPos?.y ?? 50}%` }}
                     >
                         <path
                             d="M4 2 L4 20 L9 15.5 L12.5 21.5 L15 20 L11.5 14 L18 14 Z"
@@ -189,11 +198,11 @@ export default function DesktopBox({
                 )}
 
                 {/* Click ripple - fires once per click on the paired box */}
-                {showCursor && cursorPos && !!clickPulse && (
+                {showCursor && ripplePos && !!clickPulse && (
                     <span
                         key={clickPulse}
                         className="absolute h-6 w-6 rounded-full border-2 border-white/80 pointer-events-none z-30 animate-clickPing"
-                        style={{ left: `${cursorPos.x}%`, top: `${cursorPos.y}%` }}
+                        style={{ left: `${ripplePos.x}%`, top: `${ripplePos.y}%` }}
                     />
                 )}
 
