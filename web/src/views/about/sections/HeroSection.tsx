@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Typography } from "@material-tailwind/react";
 import { ArrowDownIcon } from "@heroicons/react/24/outline";
 import TypingAnimation from '../../../components/shared/TypingAnimation';
@@ -40,11 +40,23 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
     // Simulated cursor position (percentage of the paired box's screen), driven by the
     // live capture box's mouse displacement tracking - the same relative-movement idea
     // used by the real HID mouse reports in LiveCapture, minus the BLE transport.
-    const [cursorPos, setCursorPos] = useState<Point>({ x: 50, y: 50 });
-    const [clickPulse, setClickPulse] = useState(0);
+    // Kept in a ref and written straight to the cursor element: putting it in state
+    // re-rendered the whole demo (both boxes, the full Keyboard) on every pointer move.
     const cursorPosRef = useRef<Point>({ x: 50, y: 50 });
+    const cursorElRef = useRef<SVGSVGElement | null>(null);
+    // Movement that arrived since the last frame, applied once per animation frame
+    const pendingDeltaRef = useRef<Point>({ x: 0, y: 0 });
+    const frameRef = useRef<number | null>(null);
+    // The click ripple only needs a position when a click happens, so that one stays state
+    const [clickPulse, setClickPulse] = useState(0);
+    const [ripplePos, setRipplePos] = useState<Point>({ x: 50, y: 50 });
     const hoveredElRef = useRef<HTMLElement | null>(null);
     const boxBScreenRef = useRef<HTMLDivElement | null>(null);
+
+    // Drop any frame still queued when the section unmounts
+    useEffect(() => () => {
+        if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    }, []);
 
     // Media key HUD - the live capture box just reports what was pressed, it's shown on the paired device.
     const [mediaOverlay, setMediaOverlay] = useState<MediaOverlayState | null>(null);
@@ -85,11 +97,21 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
         hoveredElRef.current = interactive;
     }
 
-    // The live capture box reports raw pixel displacement (same idea as a relative HID
-    // mouse report); scale it against the paired box's own screen so movement feels
-    // consistent regardless of the live capture box's internal layout.
-    function handleCursorDelta(displacementX: number, displacementY: number) {
+    // Move the cursor element directly, without a React render
+    function placeCursor(pos: Point) {
+        const el = cursorElRef.current;
+        if (!el) return;
+        el.style.left = `${pos.x}%`;
+        el.style.top = `${pos.y}%`;
+    }
+
+    // Apply the movement collected since the last frame. Pointer events can fire several
+    // times per frame; measuring the screen and hit-testing once per frame keeps that cheap.
+    function flushCursorDelta() {
+        frameRef.current = null;
         const screenEl = boxBScreenRef.current;
+        const { x: displacementX, y: displacementY } = pendingDeltaRef.current;
+        pendingDeltaRef.current = { x: 0, y: 0 };
         if (!screenEl) return;
 
         const rect = screenEl.getBoundingClientRect();
@@ -100,11 +122,23 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
             y: clamp(cursorPosRef.current.y + (displacementY / rect.height) * 100, minYPercent, 100 - minYPercent),
         };
         cursorPosRef.current = next;
-        setCursorPos(next);
+        placeCursor(next);
         updateHoverTarget(next);
     }
 
+    // The live capture box reports raw pixel displacement (same idea as a relative HID
+    // mouse report); scale it against the paired box's own screen so movement feels
+    // consistent regardless of the live capture box's internal layout.
+    function handleCursorDelta(displacementX: number, displacementY: number) {
+        pendingDeltaRef.current.x += displacementX;
+        pendingDeltaRef.current.y += displacementY;
+        if (frameRef.current === null) {
+            frameRef.current = requestAnimationFrame(flushCursorDelta);
+        }
+    }
+
     function handleRemoteClick() {
+        setRipplePos(cursorPosRef.current);
         setClickPulse(prev => prev + 1);
 
         // Drive whatever's actually under the fake cursor, so it can open/close
@@ -185,7 +219,9 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
                                 label="Paired Device"
                                 statusText="receiving"
                                 screenRef={boxBScreenRef}
-                                cursorPos={cursorPos}
+                                cursorRef={cursorElRef}
+                                initialCursorPos={cursorPosRef.current}
+                                ripplePos={ripplePos}
                                 clickPulse={clickPulse}
                                 mediaOverlay={mediaOverlay}
                                 mediaOverlayKey={mediaOverlayKey}
