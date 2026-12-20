@@ -277,6 +277,16 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 1.2.0
+  espressif/libsodium:
+    component_hash: d4066b373fc6d4c5196db42aeea7faef4ac7f3080af96c2b74e2476c08b78dc1
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.22~1
   espressif/mdns:
     component_hash: ef0766474b37459f6ad22461e453a8713e780e831a7c993b16919d817988dff6
     dependencies:
@@ -356,8 +366,9 @@ dependencies:
 direct_dependencies:
 - espressif/arduino-esp32
 - espressif/esp_tinyusb
+- espressif/libsodium
 - idf
 - nikas-belogolov/nanopb
-manifest_hash: 49437ab581d3a6e818fc398acb1d2a0398db5093db6072953ee54f9a67412cd5
+manifest_hash: 6fb57d37d0b3a6ff1f63209795804c8a74782f567354041bdb873e2c46c201fd
 target: esp32s3
 version: 3.0.0

@@ -9,13 +9,13 @@ import {
 import type { RefObject, ReactNode } from "react";
 import { keyExists, loadBase64 } from "../services/localSecurity/EncryptedStorage";
 import { ECDHContext } from "./ECDHContext";
-import { createUnencryptedPacket, unpackResponsePacket, createVerifyPacket, supportsVerify, isVersionCompatible } from "../services/packetService/packetFunctions";
+import { createUnencryptedPacket, createCodePairPacket, unpackResponsePacket, createVerifyPacket, supportsVerify, isVersionCompatible } from "../services/packetService/packetFunctions";
 import { PacketQueue } from "../services/packetService/PacketQueue";
-import { toBinary } from "@bufbuild/protobuf";
+import { toBinary, fromBinary } from "@bufbuild/protobuf";
 import { getErrorMessage } from "../lib/utils";
 
 import * as ToothPacketPB from '../services/packetService/toothpacket/toothpacket_pb.js';
-import type { DataPacket, EncryptedData } from '../services/packetService/toothpacket/toothpacket_pb.js';
+import type { DataPacket, DataPacket_PacketID, EncryptedData, ResponsePacket, ResponsePacket_ResponseType } from '../services/packetService/toothpacket/toothpacket_pb.js';
 
 type ClipboardDevice = BluetoothDevice & { macAddress?: string };
 
@@ -38,6 +38,14 @@ interface ReadySignal {
     resolve: (() => void) | null;
 }
 
+// Someone waiting for the next response packet of certain types (see waitForResponse)
+interface ResponseWaiter {
+    types: ResponsePacket_ResponseType[];
+    resolve: (packet: ResponsePacket) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+}
+
 export interface BLEContextValue {
     device: ClipboardDevice | null;
     server: BluetoothRemoteGATTServer | null;
@@ -47,6 +55,11 @@ export interface BLEContextValue {
     readyToReceive: RefObject<ReadySignal>;
     sendEncrypted: (inputPayload: unknown, prefix?: number) => Promise<void>;
     sendUnencrypted: (inputString: string) => Promise<void>;
+    pairingMode: ToothPacketPB.DeviceInfo_PairingMode;
+    firmwareVersion: string | null; // known once connected, before pairing
+    refreshPairingMode: () => Promise<void>;
+    sendCodePair: (packetID: DataPacket_PacketID, payload: Uint8Array<ArrayBuffer>) => Promise<void>;
+    waitForResponse: (types: ResponsePacket_ResponseType[], timeoutMs: number) => Promise<ResponsePacket>;
     retryVerify: () => void;
     lastSendError: string | null;
     dismissSendError: () => void;
@@ -64,12 +77,20 @@ export function BLEProvider({ children }: { children: ReactNode }) {
     const packetCharacteristicUUID = "6856e119-2c7b-455a-bf42-cf7ddd2c5907"; // String pktCharacteristic UUID
     const hidSemaphorepktCharacteristicUUID = "6856e119-2c7b-455a-bf42-cf7ddd2c5908"; // String pktCharacteristic UUID
     const macAddressCharacteristicUUID = "19b10002-e8f2-537e-4f6c-d104768a1214"
+    const deviceInfoCharacteristicUUID = "19b10003-e8f2-537e-4f6c-d104768a1214" // firmware >= 0.11.0
 
     // BLE Connection Variables
     const [status, setStatus] = useState<ConnectionStatus>(ConnectionStatus.disconnected); // 0 = disconnected, 1 = connected & paired, 2 = connected & not paired
     const [device, setDevice] = useState<ClipboardDevice | null>(null);
     const [server, setServer] = useState<BluetoothRemoteGATTServer | null>(null);
     const [pktCharacteristic, setpktCharacteristic] = useState<BluetoothRemoteGATTCharacteristic | null>(null);
+    // Pairing mode the device reports after connecting; decides which pairing screen to show
+    const [pairingMode, setPairingMode] = useState<ToothPacketPB.DeviceInfo_PairingMode>(ToothPacketPB.DeviceInfo_PairingMode.SECURE);
+    const deviceInfoCharRef = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
+    // Firmware version: from DeviceInfo, or the first response packet on firmware without it
+    const [firmwareVersion, setFirmwareVersion] = useState<string | null>(null);
+    const firmwareVersionRef = useRef<string | null>(null);
+    const versionSupportedRef = useRef(true);
     const pktCharRef = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
 
     // VERIFY/PONG state: nonce of the in-flight VERIFY packet and its timeout timer
@@ -84,6 +105,46 @@ export function BLEProvider({ children }: { children: ReactNode }) {
     const readyToReceive = useRef<ReadySignal>({ promise: null, resolve: null });
 
     const sendChainRef = useRef<Promise<void>>(Promise.resolve());
+
+    // Pending waitForResponse() calls, resolved from the response notification handler
+    const responseWaitersRef = useRef<ResponseWaiter[]>([]);
+
+    // Resolve with the next response packet of one of these types; rejects on
+    // timeout or disconnect. Call before sending the request so the reply can't be missed.
+    const waitForResponse = (types: ResponsePacket_ResponseType[], timeoutMs: number): Promise<ResponsePacket> =>
+        new Promise<ResponsePacket>((resolve, reject) => {
+            const waiter: ResponseWaiter = {
+                types,
+                resolve,
+                reject,
+                timer: setTimeout(() => {
+                    responseWaitersRef.current = responseWaitersRef.current.filter((w) => w !== waiter);
+                    reject(new Error("Timed out waiting for the device"));
+                }, timeoutMs),
+            };
+            responseWaitersRef.current.push(waiter);
+        });
+
+    // Hand a response packet to every waiter expecting its type
+    const dispatchToWaiters = (packet: ResponsePacket) => {
+        const matching = responseWaitersRef.current.filter((w) => w.types.includes(packet.responseType));
+        if (matching.length === 0) return;
+        responseWaitersRef.current = responseWaitersRef.current.filter((w) => !matching.includes(w));
+        for (const w of matching) {
+            clearTimeout(w.timer);
+            w.resolve(packet);
+        }
+    };
+
+    // Fail every pending waiter (the connection went away)
+    const rejectAllWaiters = (reason: string) => {
+        const waiters = responseWaitersRef.current;
+        responseWaitersRef.current = [];
+        for (const w of waiters) {
+            clearTimeout(w.timer);
+            w.reject(new Error(reason));
+        }
+    };
 
     // Run a send task after every previously queued send has settled
     const enqueueSend = (task: () => Promise<void>): Promise<void> => {
@@ -100,6 +161,13 @@ export function BLEProvider({ children }: { children: ReactNode }) {
         } catch (error) {
             console.error("Error sending AUTH packet", error);
         }
+    });
+
+    // Send an unencrypted code-pairing packet (see services/pairing/codePairing.ts)
+    const sendCodePair = (packetID: DataPacket_PacketID, payload: Uint8Array<ArrayBuffer>): Promise<void> => enqueueSend(async () => {
+        const pktChar = pktCharRef.current;
+        if (!pktChar) throw new Error("Not connected");
+        await pktChar.writeValueWithoutResponse(createCodePairPacket(packetID, payload));
     });
 
     // Encrypt and send untyped data stream (string, array, etc.) with a random IV and GCM tag added, chunk data if too large
@@ -242,11 +310,19 @@ export function BLEProvider({ children }: { children: ReactNode }) {
 
                 var responsePacket = unpackResponsePacket(bytesArray);
 
+                // Firmware before 0.11.0 has no DeviceInfo: take the version from its first response
+                if (firmwareVersionRef.current === null && responsePacket.firmwareVersion) {
+                    applyFirmwareVersion(responsePacket.firmwareVersion);
+                }
+                if (!versionSupportedRef.current) return;
+
+                dispatchToWaiters(responsePacket);
+
                 if (responsePacket.responseType === ToothPacketPB.ResponsePacket_ResponseType.CHALLENGE) {
                     // Firmware >= 0.10.0: verify the derived key via VERIFY/PONG
                     // before trusting the connection. Older firmware would drop
                     // the VERIFY and the timeout would false-positive a mismatch.
-                    if (supportsVerify(responsePacket.firmwareVersion)) {
+                    if (supportsVerify(firmwareVersionRef.current ?? "")) {
                         await startVerification(deviceObj, responsePacket.challengeData as Uint8Array<ArrayBuffer>);
                     } else {
                         await loadKeys(deviceObj.macAddress!, responsePacket.challengeData as Uint8Array<ArrayBuffer>);
@@ -255,7 +331,7 @@ export function BLEProvider({ children }: { children: ReactNode }) {
                 }
 
                 else if (responsePacket.responseType === ToothPacketPB.ResponsePacket_ResponseType.PEER_KNOWN) {
-                    if (supportsVerify(responsePacket.firmwareVersion)) {
+                    if (supportsVerify(firmwareVersionRef.current ?? "")) {
                         await startVerification(deviceObj);
                     } else {
                         console.log("Authentication successful");
@@ -283,12 +359,6 @@ export function BLEProvider({ children }: { children: ReactNode }) {
                     console.error("Device reports decryption failure (key mismatch)");
                     clearVerifyTimer();
                     setStatus(ConnectionStatus.mismatch);
-                }
-
-                console.log("Firmware version:", responsePacket.firmwareVersion);
-                if (!isVersionCompatible(responsePacket.firmwareVersion, supportedFirmwareVersions)) {
-                    console.error("Incompatible firmware version:", responsePacket.firmwareVersion);
-                    setStatus(ConnectionStatus.unsupported);
                 }
 
 
@@ -319,8 +389,14 @@ export function BLEProvider({ children }: { children: ReactNode }) {
             // Set an on disconnect listener
             device.addEventListener("gattserverdisconnected", () => {
                 clearVerifyTimer(); // Cancel any in-flight VERIFY exchange
+                rejectAllWaiters("Device disconnected"); // Fail requests still waiting for a reply
                 sendErrorShownRef.current = false; // Re-arm the send-failure toast
                 setStatus(ConnectionStatus.disconnected); // Set status to disconnected
+                setPairingMode(ToothPacketPB.DeviceInfo_PairingMode.SECURE);
+                deviceInfoCharRef.current = null;
+                firmwareVersionRef.current = null;
+                versionSupportedRef.current = true;
+                setFirmwareVersion(null);
                 setDevice(null); // Clear the device object, not doing this causes inconsistent connections when trying to reconnect
 
                 console.log("Clipboard Disconnected");
@@ -348,12 +424,25 @@ export function BLEProvider({ children }: { children: ReactNode }) {
             }
             device.macAddress = macStr;
 
+            // DeviceInfo: pairing mode and firmware version. Firmware without it
+            // (< 0.11.0) only pairs in secure mode and reports its version in responses
+            firmwareVersionRef.current = null;
+            versionSupportedRef.current = true;
+            const info = await readDeviceInfo(service);
+            setPairingMode(info?.pairingMode ?? ToothPacketPB.DeviceInfo_PairingMode.SECURE);
+            if (info) {
+                applyFirmwareVersion(info.firmwareVersion);
+            }
+
             setServer(server);
             setpktCharacteristic(pktCharRef.current);
             setDevice(device);
 
             console.log("Connected to device:", device.name, "MAC:", device.macAddress);
             await subscribeToResponse(semChar, device); // Subscribe to the BLE characteristic that notifies when a HID message has finished sending
+
+            // Don't authenticate with firmware this web app can't talk to
+            if (!versionSupportedRef.current) return;
 
             // Get the MAC : PubKey mapping from storage, if we don't have it we need to pair first
             if (!(await keyExists(device.macAddress))) {
@@ -376,6 +465,45 @@ export function BLEProvider({ children }: { children: ReactNode }) {
             }
         }
     };
+
+    // Read DeviceInfo; null if the characteristic is missing (firmware < 0.11.0)
+    const readDeviceInfo = async (service: BluetoothRemoteGATTService): Promise<ToothPacketPB.DeviceInfo | null> => {
+        try {
+            deviceInfoCharRef.current = await service.getCharacteristic(deviceInfoCharacteristicUUID);
+            return await decodeDeviceInfo(deviceInfoCharRef.current);
+        } catch {
+            deviceInfoCharRef.current = null;
+            return null;
+        }
+    };
+
+    const decodeDeviceInfo = async (infoChar: BluetoothRemoteGATTCharacteristic): Promise<ToothPacketPB.DeviceInfo> => {
+        const value = await infoChar.readValue();
+        return fromBinary(ToothPacketPB.DeviceInfoSchema, new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+    };
+
+    // Record the firmware version and check it once; unsupported firmware stops the connection here
+    const applyFirmwareVersion = (version: string) => {
+        firmwareVersionRef.current = version;
+        setFirmwareVersion(version);
+        console.log("Firmware version:", version);
+        if (!isVersionCompatible(version, supportedFirmwareVersions)) {
+            console.error("Incompatible firmware version:", version);
+            versionSupportedRef.current = false;
+            setStatus(ConnectionStatus.unsupported);
+        }
+    };
+
+    // Re-read the pairing mode (it changes with the unsecured mode setting)
+    const refreshPairingMode = useCallback(async () => {
+        const infoChar = deviceInfoCharRef.current;
+        if (!infoChar) return;
+        try {
+            setPairingMode((await decodeDeviceInfo(infoChar)).pairingMode);
+        } catch (e) {
+            console.warn("[BLEContext] Re-reading device info failed:", e);
+        }
+    }, []);
 
     // Generic retry wrapper for async BLE calls
     const retryAsyncCall = async <TParam, TResult>(
@@ -416,10 +544,15 @@ export function BLEProvider({ children }: { children: ReactNode }) {
         readyToReceive,
         sendEncrypted,
         sendUnencrypted,
+        pairingMode,
+        firmwareVersion,
+        refreshPairingMode,
+        sendCodePair,
+        waitForResponse,
         retryVerify,
         lastSendError,
         dismissSendError,
-    }), [device, server, pktCharacteristic, status, connectToDevice, readyToReceive, sendEncrypted, sendUnencrypted, retryVerify, lastSendError, dismissSendError]);
+    }), [device, server, pktCharacteristic, status, connectToDevice, readyToReceive, sendEncrypted, sendUnencrypted, pairingMode, firmwareVersion, refreshPairingMode, sendCodePair, waitForResponse, retryVerify, lastSendError, dismissSendError]);
 
     return (
         <BLEContext.Provider value={contextValue}>

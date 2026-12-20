@@ -96,6 +96,30 @@ export enum DataPacket_PacketID {
    * @generated from enum value: AUTH_PACKET = 1;
    */
   AUTH_PACKET = 1,
+
+  /**
+   * Code pairing (CPace PAKE), all unencrypted; payload in encryptedData:
+   * Only accepted while the device reports DeviceInfo.pairingMode = UNSECURED
+   *
+   * web nonce (16 bytes); device types a one-time code on the host
+   *
+   * @generated from enum value: CODE_PAIR_START = 2;
+   */
+  CODE_PAIR_START = 2,
+
+  /**
+   * Ya (32) || web P-256 public key, uncompressed (65)
+   *
+   * @generated from enum value: CODE_PAIR_SHARE = 3;
+   */
+  CODE_PAIR_SHARE = 3,
+
+  /**
+   * Ta, web key-confirmation tag (64)
+   *
+   * @generated from enum value: CODE_PAIR_CONFIRM = 4;
+   */
+  CODE_PAIR_CONFIRM = 4,
 }
 
 /**
@@ -157,6 +181,12 @@ export declare type EncryptedData = Message<"toothpaste.EncryptedData"> & {
      */
     value: VerifyPacket;
     case: "verifyPacket";
+  } | {
+    /**
+     * @generated from field: toothpaste.SettingsRequest settingsRequest = 9;
+     */
+    value: SettingsRequest;
+    case: "settingsRequest";
   } | { case: undefined; value?: undefined };
 };
 
@@ -201,6 +231,11 @@ export enum EncryptedData_PacketType {
    * @generated from enum value: COMPOSITE = 5;
    */
   COMPOSITE = 5,
+
+  /**
+   * @generated from enum value: SETTINGS = 6;
+   */
+  SETTINGS = 6,
 }
 
 /**
@@ -227,11 +262,25 @@ export declare type ResponsePacket = Message<"toothpaste.ResponsePacket"> & {
   challengeData: Uint8Array;
 
   /**
-   * 50 bytes max
+   * 50 bytes max; for web apps before 0.11.0, newer ones read DeviceInfo
    *
    * @generated from field: string firmwareVersion = 3;
    */
   firmwareVersion: string;
+
+  /**
+   * set with CODE_PAIR_FAILED
+   *
+   * @generated from field: toothpaste.ResponsePacket.CodePairError codePairError = 4;
+   */
+  codePairError: ResponsePacket_CodePairError;
+
+  /**
+   * iv (12) || ciphertext || tag (16), session key; 200 bytes max
+   *
+   * @generated from field: bytes encryptedPayload = 5;
+   */
+  encryptedPayload: Uint8Array;
 };
 
 /**
@@ -279,12 +328,404 @@ export enum ResponsePacket_ResponseType {
    * @generated from enum value: PONG = 5;
    */
   PONG = 5,
+
+  /**
+   * Code pairing replies; payload in challengeData:
+   *
+   * code was typed on the host; device nonce (16 bytes)
+   *
+   * @generated from enum value: CODE_PAIR_READY = 6;
+   */
+  CODE_PAIR_READY = 6,
+
+  /**
+   * Yb (32) || device P-256 public key, compressed (33) || Tb (64)
+   *
+   * @generated from enum value: CODE_PAIR_RESPONSE = 7;
+   */
+  CODE_PAIR_RESPONSE = 7,
+
+  /**
+   * reason in codePairError; the session is over
+   *
+   * @generated from enum value: CODE_PAIR_FAILED = 8;
+   */
+  CODE_PAIR_FAILED = 8,
+
+  /**
+   * SettingsResponse, encrypted, in encryptedPayload
+   *
+   * @generated from enum value: SETTINGS = 9;
+   */
+  SETTINGS = 9,
 }
 
 /**
  * Describes the enum toothpaste.ResponsePacket.ResponseType.
  */
 export declare const ResponsePacket_ResponseTypeSchema: GenEnum<ResponsePacket_ResponseType>;
+
+/**
+ * Why a code pairing attempt was refused or failed
+ *
+ * @generated from enum toothpaste.ResponsePacket.CodePairError
+ */
+export enum ResponsePacket_CodePairError {
+  /**
+   * @generated from enum value: CP_NONE = 0;
+   */
+  CP_NONE = 0,
+
+  /**
+   * the device is in secure mode
+   *
+   * @generated from enum value: CP_NOT_ALLOWED = 1;
+   */
+  CP_NOT_ALLOWED = 1,
+
+  /**
+   * too soon after the last attempt, or locked out after failures
+   *
+   * @generated from enum value: CP_RATE_LIMITED = 2;
+   */
+  CP_RATE_LIMITED = 2,
+
+  /**
+   * key confirmation failed: the code entered didn't match
+   *
+   * @generated from enum value: CP_WRONG_CODE = 3;
+   */
+  CP_WRONG_CODE = 3,
+
+  /**
+   * malformed message, or sent out of order
+   *
+   * @generated from enum value: CP_BAD_REQUEST = 4;
+   */
+  CP_BAD_REQUEST = 4,
+
+  /**
+   * the code expired before the pairing finished
+   *
+   * @generated from enum value: CP_TIMED_OUT = 5;
+   */
+  CP_TIMED_OUT = 5,
+
+  /**
+   * key generation or crypto failure on the device
+   *
+   * @generated from enum value: CP_INTERNAL = 6;
+   */
+  CP_INTERNAL = 6,
+}
+
+/**
+ * Describes the enum toothpaste.ResponsePacket.CodePairError.
+ */
+export declare const ResponsePacket_CodePairErrorSchema: GenEnum<ResponsePacket_CodePairError>;
+
+/**
+ * Readable on the device-info characteristic right after connecting, before any pairing
+ *
+ * @generated from message toothpaste.DeviceInfo
+ */
+export declare type DeviceInfo = Message<"toothpaste.DeviceInfo"> & {
+  /**
+   * 50 bytes max; readable before pairing
+   *
+   * @generated from field: string firmwareVersion = 1;
+   */
+  firmwareVersion: string;
+
+  /**
+   * @generated from field: toothpaste.DeviceInfo.PairingMode pairingMode = 2;
+   */
+  pairingMode: DeviceInfo_PairingMode;
+};
+
+/**
+ * Describes the message toothpaste.DeviceInfo.
+ * Use `create(DeviceInfoSchema)` to create a new message.
+ */
+export declare const DeviceInfoSchema: GenMessage<DeviceInfo>;
+
+/**
+ * @generated from enum toothpaste.DeviceInfo.PairingMode
+ */
+export enum DeviceInfo_PairingMode {
+  /**
+   * pair by pasting the key typed out after a button hold (default)
+   *
+   * @generated from enum value: SECURE = 0;
+   */
+  SECURE = 0,
+
+  /**
+   * pair by entering a one-time code the device types (code pairing)
+   *
+   * @generated from enum value: UNSECURED = 1;
+   */
+  UNSECURED = 1,
+}
+
+/**
+ * Describes the enum toothpaste.DeviceInfo.PairingMode.
+ */
+export declare const DeviceInfo_PairingModeSchema: GenEnum<DeviceInfo_PairingMode>;
+
+/**
+ * Settings: the device owns the list of settings and describes each one, so the
+ * web app builds its settings screen from whatever the device reports.
+ * Requests ride in EncryptedData; each gets one SETTINGS response.
+ *
+ * @generated from message toothpaste.SettingsRequest
+ */
+export declare type SettingsRequest = Message<"toothpaste.SettingsRequest"> & {
+  /**
+   * @generated from oneof toothpaste.SettingsRequest.request
+   */
+  request: {
+    /**
+     * describe the setting at this index (0 .. total-1)
+     *
+     * @generated from field: uint32 getIndex = 1;
+     */
+    value: number;
+    case: "getIndex";
+  } | {
+    /**
+     * change a setting
+     *
+     * @generated from field: toothpaste.SettingValue set = 2;
+     */
+    value: SettingValue;
+    case: "set";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message toothpaste.SettingsRequest.
+ * Use `create(SettingsRequestSchema)` to create a new message.
+ */
+export declare const SettingsRequestSchema: GenMessage<SettingsRequest>;
+
+/**
+ * @generated from message toothpaste.SettingValue
+ */
+export declare type SettingValue = Message<"toothpaste.SettingValue"> & {
+  /**
+   * SettingDescriptor.id, stable across firmware versions
+   *
+   * @generated from field: uint32 id = 1;
+   */
+  id: number;
+
+  /**
+   * BOOL 0/1, INT the number, ENUM the option index
+   *
+   * @generated from field: int32 value = 2;
+   */
+  value: number;
+};
+
+/**
+ * Describes the message toothpaste.SettingValue.
+ * Use `create(SettingValueSchema)` to create a new message.
+ */
+export declare const SettingValueSchema: GenMessage<SettingValue>;
+
+/**
+ * @generated from message toothpaste.SettingDescriptor
+ */
+export declare type SettingDescriptor = Message<"toothpaste.SettingDescriptor"> & {
+  /**
+   * @generated from field: uint32 id = 1;
+   */
+  id: number;
+
+  /**
+   * @generated from field: toothpaste.SettingDescriptor.Type type = 2;
+   */
+  type: SettingDescriptor_Type;
+
+  /**
+   * 32 bytes max
+   *
+   * @generated from field: string label = 3;
+   */
+  label: string;
+
+  /**
+   * 80 bytes max
+   *
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * 16 bytes max
+   *
+   * @generated from field: string group = 5;
+   */
+  group: string;
+
+  /**
+   * 8 bytes max
+   *
+   * @generated from field: string unit = 6;
+   */
+  unit: string;
+
+  /**
+   * @generated from field: int32 min = 7;
+   */
+  min: number;
+
+  /**
+   * @generated from field: int32 max = 8;
+   */
+  max: number;
+
+  /**
+   * @generated from field: int32 step = 9;
+   */
+  step: number;
+
+  /**
+   * ENUM labels, 6 max, 16 bytes each
+   *
+   * @generated from field: repeated string options = 10;
+   */
+  options: string[];
+
+  /**
+   * @generated from field: int32 defaultValue = 11;
+   */
+  defaultValue: number;
+
+  /**
+   * a new value takes effect after the device restarts
+   *
+   * @generated from field: bool restartRequired = 12;
+   */
+  restartRequired: boolean;
+
+  /**
+   * stored on the device, used by the web app
+   *
+   * @generated from field: bool appliedByWeb = 13;
+   */
+  appliedByWeb: boolean;
+};
+
+/**
+ * Describes the message toothpaste.SettingDescriptor.
+ * Use `create(SettingDescriptorSchema)` to create a new message.
+ */
+export declare const SettingDescriptorSchema: GenMessage<SettingDescriptor>;
+
+/**
+ * @generated from enum toothpaste.SettingDescriptor.Type
+ */
+export enum SettingDescriptor_Type {
+  /**
+   * @generated from enum value: BOOL = 0;
+   */
+  BOOL = 0,
+
+  /**
+   * min..max in steps of step
+   *
+   * @generated from enum value: INT = 1;
+   */
+  INT = 1,
+
+  /**
+   * index into options
+   *
+   * @generated from enum value: ENUM = 2;
+   */
+  ENUM = 2,
+}
+
+/**
+ * Describes the enum toothpaste.SettingDescriptor.Type.
+ */
+export declare const SettingDescriptor_TypeSchema: GenEnum<SettingDescriptor_Type>;
+
+/**
+ * Sent encrypted in ResponsePacket.encryptedPayload
+ *
+ * @generated from message toothpaste.SettingsResponse
+ */
+export declare type SettingsResponse = Message<"toothpaste.SettingsResponse"> & {
+  /**
+   * @generated from field: toothpaste.SettingsResponse.Status status = 1;
+   */
+  status: SettingsResponse_Status;
+
+  /**
+   * number of settings the device has
+   *
+   * @generated from field: uint32 total = 2;
+   */
+  total: number;
+
+  /**
+   * answer to getIndex
+   *
+   * @generated from field: toothpaste.SettingDescriptor descriptor = 3;
+   */
+  descriptor?: SettingDescriptor;
+
+  /**
+   * the setting's value after the request
+   *
+   * @generated from field: toothpaste.SettingValue current = 4;
+   */
+  current?: SettingValue;
+};
+
+/**
+ * Describes the message toothpaste.SettingsResponse.
+ * Use `create(SettingsResponseSchema)` to create a new message.
+ */
+export declare const SettingsResponseSchema: GenMessage<SettingsResponse>;
+
+/**
+ * @generated from enum toothpaste.SettingsResponse.Status
+ */
+export enum SettingsResponse_Status {
+  /**
+   * @generated from enum value: OK = 0;
+   */
+  OK = 0,
+
+  /**
+   * @generated from enum value: UNKNOWN_SETTING = 1;
+   */
+  UNKNOWN_SETTING = 1,
+
+  /**
+   * @generated from enum value: INVALID_VALUE = 2;
+   */
+  INVALID_VALUE = 2,
+
+  /**
+   * @generated from enum value: STORAGE_ERROR = 3;
+   */
+  STORAGE_ERROR = 3,
+
+  /**
+   * @generated from enum value: BAD_REQUEST = 4;
+   */
+  BAD_REQUEST = 4,
+}
+
+/**
+ * Describes the enum toothpaste.SettingsResponse.Status.
+ */
+export declare const SettingsResponse_StatusSchema: GenEnum<SettingsResponse_Status>;
 
 /**
  * Arbitrary String Data (processed based on packet type byte)

@@ -11,6 +11,7 @@
 #include "espHID.h"
 #include "main.h"
 #include "ble.h"
+#include "settings_registry.h"
 
 //#define ATCA_NO_POLL
 static const char* TAG = "MAIN";
@@ -25,6 +26,10 @@ extern "C" void app_main() {
     initArduino();
     configure_log_levels();
     ESP_LOGI(TAG, "Arduino initialized");
+
+    // Load saved settings before the hardware that uses them starts
+    settingsSetup();
+
     // Initialize the LED driver
     led.begin();
 
@@ -42,7 +47,7 @@ extern "C" void app_main() {
 
     // Single press callback
     registerButtonCallback(ButtonEvent::SINGLE_PRESS, []() {
-        if (stateManager->getState() == PAIRING) {
+        if (stateManager->getState() == PAIRING && sec.securePairingAvailable()) {
             sendString(sec.base64pubKey, 45, true); // Resend public key over HID
         }
     });

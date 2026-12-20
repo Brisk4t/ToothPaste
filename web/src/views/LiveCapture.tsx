@@ -4,6 +4,7 @@ import type { MouseEvent, PointerEvent, WheelEvent } from "react";
 import { Typography } from "@material-tailwind/react";
 import { CommandLineIcon } from "@heroicons/react/24/outline";
 import { BLEContext } from "../context/BLEContext";
+import { useSettings, SETTING_IDS } from "../context/SettingsContext";
 import Keyboard from "../components/Keyboard/Keyboard";
 import Touchpad from "../components/inputComponents/touchpad";
 import KeyboardMouse from "../components/inputComponents/keyboardMouse";
@@ -57,6 +58,13 @@ export default function LiveCapture() {
         mouseHandlerRef.current = new MouseHandler(() => sendEncryptedRef.current);
     }
     const mouseHandler = mouseHandlerRef.current;
+
+    // Mouse sensitivity from the device's settings (percent; 100 until loaded)
+    const { getValue } = useSettings();
+    const mouseSensitivity = getValue(SETTING_IDS.MOUSE_SENSITIVITY) ?? 100;
+    useEffect(() => {
+        mouseHandler.setSensitivity(mouseSensitivity / 100);
+    }, [mouseHandler, mouseSensitivity]);
 
     // Touch Vars
     const touchStartPos = useRef<Point | null>(null);

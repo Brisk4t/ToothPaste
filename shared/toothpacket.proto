@@ -9,6 +9,12 @@ message DataPacket{
     enum PacketID {
         DATA_PACKET = 0;
         AUTH_PACKET = 1;
+
+        // Code pairing (CPace PAKE), all unencrypted; payload in encryptedData:
+        // Only accepted while the device reports DeviceInfo.pairingMode = UNSECURED
+        CODE_PAIR_START = 2;   // web nonce (16 bytes); device types a one-time code on the host
+        CODE_PAIR_SHARE = 3;   // Ya (32) || web P-256 public key, uncompressed (65)
+        CODE_PAIR_CONFIRM = 4; // Ta, web key-confirmation tag (64)
     }
     PacketID packetID = 1; // 1 - 4 bytes
     uint32 packetNumber = 2; // 1 - 4 bytes
@@ -33,6 +39,7 @@ message EncryptedData{
         RENAME = 3;
         CONSUMER_CONTROL = 4;
         COMPOSITE = 5;
+        SETTINGS = 6;
     }
     
     PacketType packetType = 1;
@@ -45,6 +52,7 @@ message EncryptedData{
         ConsumerControlPacket consumerControlPacket = 6;
         MouseJigglePacket mouseJigglePacket = 7;
         VerifyPacket verifyPacket = 8;
+        SettingsRequest settingsRequest = 9;
     }
 
 }
@@ -60,11 +68,94 @@ message ResponsePacket{
         CHALLENGE = 3;
         DECRYPT_FAILED = 4; // received a packet but GCM authentication failed (key mismatch)
         PONG = 5;           // VERIFY packet decrypted OK, nonce echoed back in challengeData
+
+        // Code pairing replies; payload in challengeData:
+        CODE_PAIR_READY = 6;    // code was typed on the host; device nonce (16 bytes)
+        CODE_PAIR_RESPONSE = 7; // Yb (32) || device P-256 public key, compressed (33) || Tb (64)
+        CODE_PAIR_FAILED = 8;   // reason in codePairError; the session is over
+        SETTINGS = 9;           // SettingsResponse, encrypted, in encryptedPayload
+    }
+
+    // Why a code pairing attempt was refused or failed
+    enum CodePairError {
+        CP_NONE = 0;
+        CP_NOT_ALLOWED = 1;   // the device is in secure mode
+        CP_RATE_LIMITED = 2;  // too soon after the last attempt, or locked out after failures
+        CP_WRONG_CODE = 3;    // key confirmation failed: the code entered didn't match
+        CP_BAD_REQUEST = 4;   // malformed message, or sent out of order
+        CP_TIMED_OUT = 5;     // the code expired before the pairing finished
+        CP_INTERNAL = 6;      // key generation or crypto failure on the device
     }
 
     ResponseType responseType = 1;
     bytes challengeData = 2; // 150 bytes max
-    string firmwareVersion = 3; // 50 bytes max
+    string firmwareVersion = 3; // 50 bytes max; for web apps before 0.11.0, newer ones read DeviceInfo
+    CodePairError codePairError = 4; // set with CODE_PAIR_FAILED
+    bytes encryptedPayload = 5; // iv (12) || ciphertext || tag (16), session key; 200 bytes max
+}
+
+// Readable on the device-info characteristic right after connecting, before any pairing
+message DeviceInfo{
+    enum PairingMode {
+        SECURE = 0;    // pair by pasting the key typed out after a button hold (default)
+        UNSECURED = 1; // pair by entering a one-time code the device types (code pairing)
+    }
+
+    string firmwareVersion = 1; // 50 bytes max; readable before pairing
+    PairingMode pairingMode = 2;
+}
+
+// Settings: the device owns the list of settings and describes each one, so the
+// web app builds its settings screen from whatever the device reports.
+// Requests ride in EncryptedData; each gets one SETTINGS response.
+message SettingsRequest{
+    oneof request{
+        uint32 getIndex = 1;  // describe the setting at this index (0 .. total-1)
+        SettingValue set = 2; // change a setting
+    }
+}
+
+message SettingValue{
+    uint32 id = 1;    // SettingDescriptor.id, stable across firmware versions
+    int32 value = 2;  // BOOL 0/1, INT the number, ENUM the option index
+}
+
+message SettingDescriptor{
+    enum Type {
+        BOOL = 0;
+        INT = 1;  // min..max in steps of step
+        ENUM = 2; // index into options
+    }
+
+    uint32 id = 1;
+    Type type = 2;
+    string label = 3;        // 32 bytes max
+    string description = 4;  // 80 bytes max
+    string group = 5;        // 16 bytes max
+    string unit = 6;         // 8 bytes max
+    int32 min = 7;
+    int32 max = 8;
+    int32 step = 9;
+    repeated string options = 10; // ENUM labels, 6 max, 16 bytes each
+    int32 defaultValue = 11;
+    bool restartRequired = 12; // a new value takes effect after the device restarts
+    bool appliedByWeb = 13;    // stored on the device, used by the web app
+}
+
+// Sent encrypted in ResponsePacket.encryptedPayload
+message SettingsResponse{
+    enum Status {
+        OK = 0;
+        UNKNOWN_SETTING = 1;
+        INVALID_VALUE = 2;
+        STORAGE_ERROR = 3;
+        BAD_REQUEST = 4;
+    }
+
+    Status status = 1;
+    uint32 total = 2;                 // number of settings the device has
+    SettingDescriptor descriptor = 3; // answer to getIndex
+    SettingValue current = 4;         // the setting's value after the request
 }
 
 // Arbitrary String Data (processed based on packet type byte)

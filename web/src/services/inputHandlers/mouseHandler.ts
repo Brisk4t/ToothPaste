@@ -42,10 +42,20 @@ export class MouseHandler {
     private lastSendAt = 0;
 
     // getSend is called per packet so the latest sendEncrypted is always used
+    private sensitivity = 1; // motion multiplier (the device's mouse sensitivity setting)
+
     constructor(private readonly getSend: () => SendEncrypted) {}
+
+    // Scale all later motion (1 = unchanged)
+    setSensitivity(multiplier: number): void {
+        this.sensitivity = multiplier > 0 ? multiplier : 1;
+    }
 
     // Add relative pointer motion (CSS pixels, may be fractional)
     addMotion(x: number, y: number): void {
+        x *= this.sensitivity;
+        y *= this.sensitivity;
+
         // Hold motion back while a button change is queued so it can't ride along before it
         if (this.buttonEvents.length > 0) {
             this.afterDx += x;

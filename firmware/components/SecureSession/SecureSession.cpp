@@ -200,6 +200,7 @@ int SecureSession::generateKeypair(uint8_t outPublicKey[PUBKEY_SIZE], size_t& ou
     outPubLen = PUBKEY_SIZE;  // 33 bytes
 #endif
 
+    keypairGeneration_++;
     ESP_LOGI(TAG, "Keypair generated");
     return 0;
 }
@@ -237,16 +238,21 @@ void SecureSession::enterPairingMode() {
     // Print Public Key to Serial
     ESP_LOGI(TAG, "Public key generated: %s", base64pubKey);
 
-    // Create a one-shot timer to send the public key after 5 seconds
-    esp_timer_create_args_t timer_args = {
-      .callback = &sendPublicKey,
-      .arg = this,
-      .dispatch_method = ESP_TIMER_TASK,
-      .name = "delayedFn"
-    };
-    esp_timer_handle_t oneShotTimer;
-    esp_timer_create(&timer_args, &oneShotTimer);
-    esp_timer_start_once(oneShotTimer, 5000000); // 5 seconds
+    // The freshly typed key is a secret again until code pairing reveals one over BLE
+    securePairingKeyValid = true;
+
+    // Type the public key after 5 seconds (one timer, created once and re-armed each time)
+    if (pubKeyTimer == nullptr) {
+      esp_timer_create_args_t timer_args = {
+        .callback = &sendPublicKey,
+        .arg = this,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "delayedFn"
+      };
+      esp_timer_create(&timer_args, &pubKeyTimer);
+    }
+    esp_timer_stop(pubKeyTimer); // no-op if it isn't running
+    esp_timer_start_once(pubKeyTimer, 5000000); // 5 seconds
   }
 
   else {
@@ -256,6 +262,28 @@ void SecureSession::enterPairingMode() {
     ESP_LOGE(TAG, "Keygen failed with error: %s", retchar);
     stateManager->setState(ERROR);
   }
+}
+
+// Stop the secure pairing key from being typed (if still pending) or accepted
+void SecureSession::revokeSecurePairingKey()
+{
+  securePairingKeyValid = false;
+  if (pubKeyTimer != nullptr) {
+    esp_timer_stop(pubKeyTimer);
+  }
+}
+
+// Free the slot reserved by generateKeypair() for a pairing that didn't finish
+void SecureSession::abandonPairingKey()
+{
+  securePairingKeyValid = false;
+  slotManager_.release();
+#ifdef USE_SOFTWARE_CRYPTO
+  if (private_key_id != 0) {
+    psa_destroy_key(private_key_id);
+    private_key_id = 0;
+  }
+#endif
 }
 
 // Compute shared secret given the peer's public key.

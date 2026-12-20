@@ -101,6 +101,13 @@ void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session)
       break;
     }
 
+    case toothpaste_EncryptedData_settingsRequest_tag:
+    {
+      ESP_LOGD(TAG, "SETTINGS  decrypt=%lldus  request=%u", decryptUs, decrypted.packetData.settingsRequest.which_request);
+      handleSettingsRequest(decrypted.packetData.settingsRequest, session);
+      break;
+    }
+
     case toothpaste_EncryptedData_renamePacket_tag:
     {
       auto& rp = decrypted.packetData.renamePacket;
@@ -118,7 +125,8 @@ void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session)
 }
 
 // Send a protobuf ResponsePacket to the client via BLE notify
-void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen)
+void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen,
+                          toothpaste_ResponsePacket_CodePairError codePairError)
 {
   uint8_t buffer[256];
   pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
@@ -127,6 +135,7 @@ void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, c
   strncpy(responsePacket.firmwareVersion, FIRMWARE_VERSION, sizeof(responsePacket.firmwareVersion) - 1);
   responsePacket.firmwareVersion[sizeof(responsePacket.firmwareVersion) - 1] = '\0';
   responsePacket.responseType = responseType;
+  responsePacket.codePairError = codePairError;
 
   if (challengeData != nullptr && challengeDataLen > 0) {
     size_t copyLen = (challengeDataLen < sizeof(responsePacket.challengeData.bytes))
@@ -137,6 +146,30 @@ void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, c
 
   if (!pb_encode(&stream, toothpaste_ResponsePacket_fields, &responsePacket)) {
     ESP_LOGE(TAG, "Encoding response packet failed: %s", PB_GET_ERROR(&stream));
+    return;
+  }
+
+  responseCharacteristic->setValue(buffer, stream.bytes_written);
+  responseCharacteristic->notify();
+}
+
+void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* payload, size_t payloadLen)
+{
+  toothpaste_ResponsePacket responsePacket = toothpaste_ResponsePacket_init_default;
+  strlcpy(responsePacket.firmwareVersion, FIRMWARE_VERSION, sizeof(responsePacket.firmwareVersion)); // web apps before 0.11.0 check it on every response
+  responsePacket.responseType = responseType;
+
+  if (payloadLen > sizeof(responsePacket.encryptedPayload.bytes)) {
+    ESP_LOGE(TAG, "Encrypted response too long (%u bytes)", (unsigned)payloadLen);
+    return;
+  }
+  memcpy(responsePacket.encryptedPayload.bytes, payload, payloadLen);
+  responsePacket.encryptedPayload.size = payloadLen;
+
+  uint8_t buffer[256]; // one notification at the 256-byte MTU
+  pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
+  if (!pb_encode(&stream, toothpaste_ResponsePacket_fields, &responsePacket)) {
+    ESP_LOGE(TAG, "Encoding encrypted response failed: %s", PB_GET_ERROR(&stream));
     return;
   }
 
@@ -167,7 +200,8 @@ void packetTask(void* params)
         decryptSendString(&toothPacket, session);
       }
       else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_AUTH_PACKET) {
-        bool pairing = (stateManager->getState() == PAIRING);
+        // Secure pairing only while the typed key is still a secret (see revokeSecurePairingKey)
+        bool pairing = (stateManager->getState() == PAIRING) && session->securePairingAvailable();
         ESP_LOGD(TAG, "AUTH  raw=%uB  mode=%s", pkt.len, pairing ? "PAIRING" : "RECONNECT");
         if (pairing) {
           generateSharedSecret(&toothPacket, session);
@@ -175,6 +209,18 @@ void packetTask(void* params)
         else {
           authenticateClient(&toothPacket, session);
         }
+      }
+      else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_CODE_PAIR_START) {
+        ESP_LOGD(TAG, "CODE_PAIR_START  raw=%uB", pkt.len);
+        codePairStart(&toothPacket, session);
+      }
+      else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_CODE_PAIR_SHARE) {
+        ESP_LOGD(TAG, "CODE_PAIR_SHARE  raw=%uB", pkt.len);
+        codePairShare(&toothPacket, session);
+      }
+      else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_CODE_PAIR_CONFIRM) {
+        ESP_LOGD(TAG, "CODE_PAIR_CONFIRM  raw=%uB", pkt.len);
+        codePairConfirm(&toothPacket, session);
       }
 
       ESP_LOGD(TAG, "Task cycle: %lld us", esp_timer_get_time() - t0);

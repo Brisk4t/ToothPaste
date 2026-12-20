@@ -14,6 +14,7 @@
 
 
 void hidSetup();
+void setUsbPollInterval(uint8_t intervalMs); // call before hidSetup()
 
 // Keyboard String Functions
 void sendString(const char* str, bool slowMode = true);

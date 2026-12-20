@@ -7,12 +7,30 @@ NeoPixelRMT::NeoPixelRMT(gpio_num_t pin) : dataPin(pin) {}
 void NeoPixelRMT::begin() {
   if (!rmtInit(RGB_LED_PIN, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000)) {
     Serial.println("init sender failed\n");
+    return;
   }
+  started = true;
+}
+
+// Change brightness and redraw the current color with it
+void NeoPixelRMT::setBrightness(uint8_t percent) {
+    brightness = (percent > 100) ? 100 : percent;
+    if (started) {
+        set(lastR, lastG, lastB);
+    }
 }
 
 // Set the color of the LED using r,g,b values without calling show()
 void NeoPixelRMT::setColor(uint8_t r, uint8_t g, uint8_t b) {
-    uint8_t color[3] = {g, r, b}; // GRB order
+    lastR = r;
+    lastG = g;
+    lastB = b;
+
+    // Apply brightness, then send in GRB order
+    r = (uint16_t)r * brightness / 100;
+    g = (uint16_t)g * brightness / 100;
+    b = (uint16_t)b * brightness / 100;
+    uint8_t color[3] = {g, r, b};
     int idx = 0;
     for (int col = 0; col < 3; col++) {
         for (int bit = 0; bit < 8; bit++) {

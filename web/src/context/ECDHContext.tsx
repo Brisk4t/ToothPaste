@@ -21,6 +21,7 @@ export interface ECDHContextValue {
     savePeerPublicKey: (peerPublicKey: ArrayBuffer, clientID: string) => Promise<void>;
     encryptText: (unEncryptedData: string | Uint8Array<ArrayBuffer>, aad?: ArrayBuffer | null) => Promise<DataPacket>;
     decryptText: (ciphertextBase64: string) => Promise<string>;
+    decryptPayload: (payload: Uint8Array) => Promise<Uint8Array>;
     createEncryptedPackets: (
         packetId: DataPacket_PacketID,
         payload: EncryptedData,
@@ -29,6 +30,8 @@ export interface ECDHContextValue {
     ) => AsyncGenerator<DataPacket>;
     loadKeys: (clientID: string, salt?: Uint8Array<ArrayBuffer>) => Promise<void>;
     processPeerKeyAndGenerateSharedSecret: (peerKeyBase64: string, deviceMacAddress: string) => Promise<string>;
+    beginCodePairingKeys: () => Promise<Uint8Array<ArrayBuffer>>;
+    finishCodePairingKeys: (devicePublicKey: Uint8Array, deviceMacAddress: string) => Promise<void>;
 }
 
 // Shared context for ECDH operations
@@ -314,6 +317,19 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
+    // Decrypt a payload the device encrypted with the session key: iv (12) || ciphertext || tag (16)
+    const decryptPayload = async (payload: Uint8Array): Promise<Uint8Array> => {
+        if (payload.length < 12 + 16) {
+            throw new Error("Encrypted payload too short");
+        }
+        const plaintext = await crypto.subtle.decrypt(
+            { name: "AES-GCM", iv: payload.slice(0, 12) },
+            aesKey.current!,
+            payload.slice(12)
+        );
+        return new Uint8Array(plaintext);
+    };
+
     /**
      * Create and encrypt a ToothPacket payload, yielding encrypted DataPackets
      * Generator function that can yield multiple packets if payload exceeds max size
@@ -429,6 +445,29 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
+    /**
+     * Code pairing, step 1: make our key pair before the PAKE runs, because our
+     * public key is part of the CPace transcript.
+     * @returns Our uncompressed public key (65 bytes)
+     */
+    const beginCodePairingKeys = async (): Promise<Uint8Array<ArrayBuffer>> => {
+        await generateECDHKeyPair();
+        return new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.current!.publicKey));
+    };
+
+    /**
+     * Code pairing, step 2: the device's key arrived authenticated by the code.
+     * Store it and the ECDH shared secret exactly like a typed-key pairing, so
+     * the CHALLENGE/VERIFY that follows (and every reconnect) works unchanged.
+     * @param devicePublicKey - Compressed P-256 key (33 bytes) from CODE_PAIR_RESPONSE
+     */
+    const finishCodePairingKeys = async (devicePublicKey: Uint8Array, deviceMacAddress: string): Promise<void> => {
+        const peerPublicKeyObject = await importPeerPublicKey(decompressKey(devicePublicKey));
+        await savePeerPublicKey(await crypto.subtle.exportKey('raw', peerPublicKeyObject), deviceMacAddress);
+        const sharedSecret = await deriveSharedSecret(peerPublicKeyObject);
+        await saveKeys(deviceMacAddress, sharedSecret);
+    };
+
     // Context Provider return
     const contextValue: ECDHContextValue = useMemo(() => ({
         keyPair,
@@ -442,9 +481,12 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         savePeerPublicKey,
         encryptText,
         decryptText,
+        decryptPayload,
         createEncryptedPackets,
         loadKeys,
         processPeerKeyAndGenerateSharedSecret,
+        beginCodePairingKeys,
+        finishCodePairingKeys,
     }), []);
 
     return (
