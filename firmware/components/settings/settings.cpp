@@ -30,6 +30,8 @@ static bool isValid(const SettingDef* def, int32_t value)
                 && (def->step <= 1 || (value - def->min) % def->step == 0);
         case SettingType::ENUM:
             return value >= 0 && (size_t)value < settingsOptionCount(def);
+        case SettingType::ACTION:
+            return value == 1; // run it
     }
     return false;
 }
@@ -57,6 +59,10 @@ void settingsInit(const SettingDef* defs, size_t count)
     // Stored value if present and still valid, else the default
     for (size_t i = 0; i < count; i++) {
         const SettingDef* def = &defs[i];
+        if (def->type == SettingType::ACTION) {
+            values[i] = 0; // actions only run when the web app asks
+            continue;
+        }
         int32_t stored = def->defaultValue;
         if (haveNvs && nvs_get_i32(handle, def->key, &stored) == ESP_OK && isValid(def, stored)) {
             values[i] = stored;
@@ -109,6 +115,15 @@ SettingsStatus settingsSet(uint32_t id, int32_t value)
     const SettingDef* def = &registry[i];
     if (!isValid(def, value)) {
         return SettingsStatus::INVALID_VALUE;
+    }
+
+    // Actions run and keep nothing
+    if (def->type == SettingType::ACTION) {
+        ESP_LOGI(TAG, "Running %s", def->key);
+        if (def->apply != nullptr) {
+            def->apply(value);
+        }
+        return SettingsStatus::OK;
     }
 
     // Persist first so the in-memory value never claims something NVS doesn't hold

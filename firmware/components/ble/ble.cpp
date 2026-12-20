@@ -35,46 +35,61 @@ static void createPacketTask(SecureSession* sec) {
   );
 }
 
-// Handle Connect
 volatile uint32_t bleConnectionGeneration = 0;
 
-void DeviceServerCallbacks::onConnect(BLEServer* bluServer)
+// A connection opened: the first one is served, later ones may only take over
+// (Allow takeover setting) and are rejected otherwise
+void DeviceServerCallbacks::onConnect(BLEServer* bluServer, ble_gap_conn_desc* desc)
 {
-  bleConnectionGeneration++; // any code pairing from an earlier connection is now stale
-  updateDeviceInfo();        // the client reads it next to pick its pairing screen
-  int connectedCount = bluServer->getConnectedCount();
+  uint16_t handle = desc->conn_handle;
+  ConnRole role = connAdd(handle);
 
-  if (connectedCount == 0) {
+  if (role == CONN_NONE) {
+    bluServer->disconnect(handle);
+    return;
+  }
+
+  // Ask the central for a short connection interval, centrals often default to 30-50 ms.
+  // Candidates too, so a takeover is fast from the first packet.
+  bluServer->requestConnParams(handle,
+    BLE_CONN_ITVL_MIN, BLE_CONN_ITVL_MAX, BLE_CONN_LATENCY, BLE_CONN_SUPERVISION_TIMEOUT);
+
+  if (role == CONN_ACTIVE) {
+    bleConnectionGeneration++; // any code pairing from an earlier connection is now stale
+    updateDeviceInfo();        // the client reads it next to pick its pairing screen
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_CONN_HDL0, ESP_PWR_LVL_P9); // max power once connected
-
-    // Ask the central for a short connection interval, centrals often default to 30-50 ms.
-    bluServer->requestConnParams(bluServer->getConnId(),
-      BLE_CONN_ITVL_MIN, BLE_CONN_ITVL_MAX, BLE_CONN_LATENCY, BLE_CONN_SUPERVISION_TIMEOUT);
-
     stateManager->setState(UNPAIRED);
   }
-  // TODO: improve multi-client rejection strategy
-  else {
-    uint16_t newClient = bluServer->getConnId();
-    bluServer->disconnect(newClient);
-  }
+
+  bleUpdateAdvertising(); // keep advertising with takeover on, NimBLE stops it on connect
 }
 
-// Handle Disconnect
-void DeviceServerCallbacks::onDisconnect(BLEServer* bluServer)
+// A connection closed: only the active one changes the device state
+void DeviceServerCallbacks::onDisconnect(BLEServer* bluServer, ble_gap_conn_desc* desc)
 {
-  bleConnectionGeneration++;
-  // getConnectedCount() hasn't decremented yet when this fires, so still shows 1 at true disconnect
-  if (bluServer->getConnectedCount() <= 1) {
+  ConnRole role = connRemove(desc->conn_handle);
+
+  if (role == CONN_ACTIVE) {
+    bleConnectionGeneration++;
     decryptFailedNotified = false; // re-arm the per-connection DECRYPT_FAILED throttle
     if (manualDisconnect) {
       manualDisconnect = false;
       stateManager->setState(NOT_CONNECTED);
-      return;
     }
-    stateManager->setState(DISCONNECTED);
-    bluServer->startAdvertising();
+    else {
+      stateManager->setState(DISCONNECTED);
+    }
   }
+
+  // A connection opened during a takeover asked for its interval while another one
+  // was up and can be left on the central's slow default; ask again now it's alone
+  uint16_t sole = connSoleHandle();
+  if (sole != BLE_HS_CONN_HANDLE_NONE) {
+    bluServer->requestConnParams(sole,
+      BLE_CONN_ITVL_MIN, BLE_CONN_ITVL_MAX, BLE_CONN_LATENCY, BLE_CONN_SUPERVISION_TIMEOUT);
+  }
+
+  bleUpdateAdvertising();
 }
 
 // Callback constructor for BLE Input Characteristic events
@@ -84,7 +99,7 @@ InputCharacteristicCallbacks::InputCharacteristicCallbacks(SecureSession* sessio
 static constexpr size_t MIN_PACKET_LEN = 4;
 
 // Receive an incoming BLE write, validate length, and push raw bytes onto the packet queue
-void InputCharacteristicCallbacks::onWrite(BLECharacteristic* inputCharacteristic)
+void InputCharacteristicCallbacks::onWrite(BLECharacteristic* inputCharacteristic, ble_gap_conn_desc* desc)
 {
   int64_t t0 = esp_timer_get_time();
   const uint8_t* bleData = inputCharacteristic->getData();
@@ -104,6 +119,7 @@ void InputCharacteristicCallbacks::onWrite(BLECharacteristic* inputCharacteristi
 
   RawPacket pkt;
   pkt.len = (bleLen < BLE_MAX_RAW_PACKET) ? (uint16_t)bleLen : (uint16_t)BLE_MAX_RAW_PACKET;
+  pkt.conn = desc->conn_handle;
   memcpy(pkt.data, bleData, pkt.len);
 
   ESP_LOGD(TAG, "Packet queuing took %lld us", esp_timer_get_time() - t0);
@@ -139,6 +155,7 @@ void updateDeviceInfo()
 // Initialise BLE server, characteristics, and advertising
 void bleSetup(SecureSession* session)
 {
+  connTrackerInit();
   createPacketTask(session);
   startKeyboardTask();
 

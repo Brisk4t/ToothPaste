@@ -155,6 +155,13 @@ void SlotManager::release() {
 }
 
 // Remove a label and free its slot. Persists to NVS.
+void SlotManager::clear() {
+    memset(entries_, 0, sizeof(entries_));
+    counter_ = 0;
+    pending_idx_ = -1;
+    save();
+}
+
 void SlotManager::remove(const char* label) {
     int i = find_label(label);
     if (i >= 0) {

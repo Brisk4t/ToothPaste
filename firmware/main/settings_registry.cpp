@@ -8,6 +8,12 @@
 #include "ble.h"
 #include "espHID.h"
 #include "NeoPixelRMT.h"
+#include "SecureSession.h"
+
+#include "esp_system.h"
+#include "esp_timer.h"
+
+extern SecureSession sec; // main.cpp
 
 #ifdef CONFIG_TOOTHPASTE_UNSECURED_MODE
 #define UNSECURED_MODE_DEFAULT 1
@@ -32,6 +38,33 @@ static void applyLedBrightness(int32_t value)
 static void applyUsbPollRate(int32_t value)
 {
     setUsbPollInterval(USB_POLL_INTERVALS_MS[value]);
+}
+
+// Time for the settings reply to reach the web app before restarting
+static constexpr uint64_t FORGET_RESTART_DELAY_US = 500 * 1000;
+
+static void restartNow(void*)
+{
+    esp_restart();
+}
+
+// Forget every paired device, then restart so no session outlives it
+static void forgetAllDevices(int32_t)
+{
+    sec.forgetAllClients();
+
+    static esp_timer_handle_t restartTimer = nullptr;
+    if (restartTimer == nullptr) {
+        const esp_timer_create_args_t args = {
+            .callback = restartNow,
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "forget_restart",
+            .skip_unhandled_events = false,
+        };
+        esp_timer_create(&args, &restartTimer);
+    }
+    esp_timer_start_once(restartTimer, FORGET_RESTART_DELAY_US);
 }
 
 static const SettingDef SETTINGS[] = {
@@ -90,6 +123,34 @@ static const SettingDef SETTINGS[] = {
         .defaultValue = 100,
         .flags = SETTING_APPLIED_BY_WEB,
         .apply = nullptr,
+    },
+    {
+        .id = SETTING_ALLOW_TAKEOVER,
+        .key = "takeover",
+        .label = "Allow takeover",
+        .description = "Stay visible while connected so another paired device can take over",
+        .group = "Connection",
+        .unit = "",
+        .type = SettingType::BOOL,
+        .min = 0, .max = 1, .step = 1,
+        .options = {},
+        .defaultValue = 0,
+        .flags = 0,
+        .apply = applyAllowTakeover,
+    },
+    {
+        .id = SETTING_FORGET_DEVICES,
+        .key = "forget_all",
+        .label = "Forget all devices",
+        .description = "Unpair every device, including this one, and restart the ToothPaste",
+        .group = "Security",
+        .unit = "",
+        .type = SettingType::ACTION,
+        .min = 1, .max = 1, .step = 1, // a slider in web apps without ACTION support can't move
+        .options = {},
+        .defaultValue = 0,
+        .flags = SETTING_CONFIRM,
+        .apply = forgetAllDevices,
     },
 };
 

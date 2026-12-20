@@ -44,7 +44,10 @@ typedef enum _toothpaste_ResponsePacket_ResponseType {
     toothpaste_ResponsePacket_ResponseType_CODE_PAIR_READY = 6, /* code was typed on the host; device nonce (16 bytes) */
     toothpaste_ResponsePacket_ResponseType_CODE_PAIR_RESPONSE = 7, /* Yb (32) || device P-256 public key, compressed (33) || Tb (64) */
     toothpaste_ResponsePacket_ResponseType_CODE_PAIR_FAILED = 8, /* reason in codePairError; the session is over */
-    toothpaste_ResponsePacket_ResponseType_SETTINGS = 9 /* SettingsResponse, encrypted, in encryptedPayload */
+    toothpaste_ResponsePacket_ResponseType_SETTINGS = 9, /* SettingsResponse, encrypted, in encryptedPayload */
+    /* Takeover (the "Allow takeover" setting): */
+    toothpaste_ResponsePacket_ResponseType_TAKEN_OVER = 10, /* another paired device took over; this connection is about to close */
+    toothpaste_ResponsePacket_ResponseType_BUSY = 11 /* connected to another device and only paired devices can take over; closing */
 } toothpaste_ResponsePacket_ResponseType;
 
 /* Why a code pairing attempt was refused or failed */
@@ -66,7 +69,8 @@ typedef enum _toothpaste_DeviceInfo_PairingMode {
 typedef enum _toothpaste_SettingDescriptor_Type {
     toothpaste_SettingDescriptor_Type_BOOL = 0,
     toothpaste_SettingDescriptor_Type_INT = 1, /* min..max in steps of step */
-    toothpaste_SettingDescriptor_Type_ENUM = 2 /* index into options */
+    toothpaste_SettingDescriptor_Type_ENUM = 2, /* index into options */
+    toothpaste_SettingDescriptor_Type_ACTION = 3 /* a button: set it to 1 to run it, nothing is stored, it always reads 0 */
 } toothpaste_SettingDescriptor_Type;
 
 typedef enum _toothpaste_SettingsResponse_Status {
@@ -142,6 +146,7 @@ typedef struct _toothpaste_SettingDescriptor {
     int32_t defaultValue;
     bool restartRequired; /* a new value takes effect after the device restarts */
     bool appliedByWeb; /* stored on the device, used by the web app */
+    bool confirm; /* ask the user before changing it (destructive ACTIONs) */
 } toothpaste_SettingDescriptor;
 
 /* Sent encrypted in ResponsePacket.encryptedPayload */
@@ -237,8 +242,8 @@ extern "C" {
 #define _toothpaste_EncryptedData_PacketType_ARRAYSIZE ((toothpaste_EncryptedData_PacketType)(toothpaste_EncryptedData_PacketType_SETTINGS+1))
 
 #define _toothpaste_ResponsePacket_ResponseType_MIN toothpaste_ResponsePacket_ResponseType_KEEPALIVE
-#define _toothpaste_ResponsePacket_ResponseType_MAX toothpaste_ResponsePacket_ResponseType_SETTINGS
-#define _toothpaste_ResponsePacket_ResponseType_ARRAYSIZE ((toothpaste_ResponsePacket_ResponseType)(toothpaste_ResponsePacket_ResponseType_SETTINGS+1))
+#define _toothpaste_ResponsePacket_ResponseType_MAX toothpaste_ResponsePacket_ResponseType_BUSY
+#define _toothpaste_ResponsePacket_ResponseType_ARRAYSIZE ((toothpaste_ResponsePacket_ResponseType)(toothpaste_ResponsePacket_ResponseType_BUSY+1))
 
 #define _toothpaste_ResponsePacket_CodePairError_MIN toothpaste_ResponsePacket_CodePairError_CP_NONE
 #define _toothpaste_ResponsePacket_CodePairError_MAX toothpaste_ResponsePacket_CodePairError_CP_INTERNAL
@@ -249,8 +254,8 @@ extern "C" {
 #define _toothpaste_DeviceInfo_PairingMode_ARRAYSIZE ((toothpaste_DeviceInfo_PairingMode)(toothpaste_DeviceInfo_PairingMode_UNSECURED+1))
 
 #define _toothpaste_SettingDescriptor_Type_MIN toothpaste_SettingDescriptor_Type_BOOL
-#define _toothpaste_SettingDescriptor_Type_MAX toothpaste_SettingDescriptor_Type_ENUM
-#define _toothpaste_SettingDescriptor_Type_ARRAYSIZE ((toothpaste_SettingDescriptor_Type)(toothpaste_SettingDescriptor_Type_ENUM+1))
+#define _toothpaste_SettingDescriptor_Type_MAX toothpaste_SettingDescriptor_Type_ACTION
+#define _toothpaste_SettingDescriptor_Type_ARRAYSIZE ((toothpaste_SettingDescriptor_Type)(toothpaste_SettingDescriptor_Type_ACTION+1))
 
 #define _toothpaste_SettingsResponse_Status_MIN toothpaste_SettingsResponse_Status_OK
 #define _toothpaste_SettingsResponse_Status_MAX toothpaste_SettingsResponse_Status_BAD_REQUEST
@@ -287,7 +292,7 @@ extern "C" {
 #define toothpaste_DeviceInfo_init_default       {"", _toothpaste_DeviceInfo_PairingMode_MIN}
 #define toothpaste_SettingsRequest_init_default  {0, {0}}
 #define toothpaste_SettingValue_init_default     {0, 0}
-#define toothpaste_SettingDescriptor_init_default {0, _toothpaste_SettingDescriptor_Type_MIN, "", "", "", "", 0, 0, 0, 0, {"", "", "", "", "", ""}, 0, 0, 0}
+#define toothpaste_SettingDescriptor_init_default {0, _toothpaste_SettingDescriptor_Type_MIN, "", "", "", "", 0, 0, 0, 0, {"", "", "", "", "", ""}, 0, 0, 0, 0}
 #define toothpaste_SettingsResponse_init_default {_toothpaste_SettingsResponse_Status_MIN, 0, false, toothpaste_SettingDescriptor_init_default, false, toothpaste_SettingValue_init_default}
 #define toothpaste_KeyboardPacket_init_default   {"", 0}
 #define toothpaste_RenamePacket_init_default     {"", 0}
@@ -303,7 +308,7 @@ extern "C" {
 #define toothpaste_DeviceInfo_init_zero          {"", _toothpaste_DeviceInfo_PairingMode_MIN}
 #define toothpaste_SettingsRequest_init_zero     {0, {0}}
 #define toothpaste_SettingValue_init_zero        {0, 0}
-#define toothpaste_SettingDescriptor_init_zero   {0, _toothpaste_SettingDescriptor_Type_MIN, "", "", "", "", 0, 0, 0, 0, {"", "", "", "", "", ""}, 0, 0, 0}
+#define toothpaste_SettingDescriptor_init_zero   {0, _toothpaste_SettingDescriptor_Type_MIN, "", "", "", "", 0, 0, 0, 0, {"", "", "", "", "", ""}, 0, 0, 0, 0}
 #define toothpaste_SettingsResponse_init_zero    {_toothpaste_SettingsResponse_Status_MIN, 0, false, toothpaste_SettingDescriptor_init_zero, false, toothpaste_SettingValue_init_zero}
 #define toothpaste_KeyboardPacket_init_zero      {"", 0}
 #define toothpaste_RenamePacket_init_zero        {"", 0}
@@ -347,6 +352,7 @@ extern "C" {
 #define toothpaste_SettingDescriptor_defaultValue_tag 11
 #define toothpaste_SettingDescriptor_restartRequired_tag 12
 #define toothpaste_SettingDescriptor_appliedByWeb_tag 13
+#define toothpaste_SettingDescriptor_confirm_tag 14
 #define toothpaste_SettingsResponse_status_tag   1
 #define toothpaste_SettingsResponse_total_tag    2
 #define toothpaste_SettingsResponse_descriptor_tag 3
@@ -453,7 +459,8 @@ X(a, STATIC,   SINGULAR, INT32,    step,              9) \
 X(a, STATIC,   REPEATED, STRING,   options,          10) \
 X(a, STATIC,   SINGULAR, INT32,    defaultValue,     11) \
 X(a, STATIC,   SINGULAR, BOOL,     restartRequired,  12) \
-X(a, STATIC,   SINGULAR, BOOL,     appliedByWeb,     13)
+X(a, STATIC,   SINGULAR, BOOL,     appliedByWeb,     13) \
+X(a, STATIC,   SINGULAR, BOOL,     confirm,          14)
 #define toothpaste_SettingDescriptor_CALLBACK NULL
 #define toothpaste_SettingDescriptor_DEFAULT NULL
 
@@ -565,10 +572,10 @@ extern const pb_msgdesc_t toothpaste_VerifyPacket_msg;
 #define toothpaste_MousePacket_size              519
 #define toothpaste_RenamePacket_size             198
 #define toothpaste_ResponsePacket_size           411
-#define toothpaste_SettingDescriptor_size        298
+#define toothpaste_SettingDescriptor_size        300
 #define toothpaste_SettingValue_size             17
 #define toothpaste_SettingsRequest_size          19
-#define toothpaste_SettingsResponse_size         328
+#define toothpaste_SettingsResponse_size         330
 #define toothpaste_VerifyPacket_size             18
 
 #ifdef __cplusplus

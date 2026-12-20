@@ -74,6 +74,10 @@ message ResponsePacket{
         CODE_PAIR_RESPONSE = 7; // Yb (32) || device P-256 public key, compressed (33) || Tb (64)
         CODE_PAIR_FAILED = 8;   // reason in codePairError; the session is over
         SETTINGS = 9;           // SettingsResponse, encrypted, in encryptedPayload
+
+        // Takeover (the "Allow takeover" setting):
+        TAKEN_OVER = 10;        // another paired device took over; this connection is about to close
+        BUSY = 11;              // connected to another device and only paired devices can take over; closing
     }
 
     // Why a code pairing attempt was refused or failed
@@ -125,6 +129,7 @@ message SettingDescriptor{
         BOOL = 0;
         INT = 1;  // min..max in steps of step
         ENUM = 2; // index into options
+        ACTION = 3; // a button: set it to 1 to run it, nothing is stored, it always reads 0
     }
 
     uint32 id = 1;
@@ -140,6 +145,7 @@ message SettingDescriptor{
     int32 defaultValue = 11;
     bool restartRequired = 12; // a new value takes effect after the device restarts
     bool appliedByWeb = 13;    // stored on the device, used by the web app
+    bool confirm = 14;         // ask the user before changing it (destructive ACTIONs)
 }
 
 // Sent encrypted in ResponsePacket.encryptedPayload
