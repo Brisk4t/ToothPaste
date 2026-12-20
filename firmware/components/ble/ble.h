@@ -10,7 +10,7 @@
 #include "SecureSession.h"
 #include "toothpacket.pb.h"
 
-#define FIRMWARE_VERSION            "0.10.0"
+#define FIRMWARE_VERSION            "0.11.0"
 #define BLE_DEVICE_DEFAULT_NAME     "Toothpaste"
 #define SERVICE_UUID                "19b10000-e8f2-537e-4f6c-d104768a1214"
 #define TX_TO_TOOTHPASTE_CHARACTERISTIC "6856e119-2c7b-455a-bf42-cf7ddd2c5907"
@@ -73,6 +73,12 @@ void packetTask(void* params);
 void generateSharedSecret(toothpaste_DataPacket* packet, SecureSession* session);
 void authenticateClient(toothpaste_DataPacket* packet, SecureSession* session);
 void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session);
+// Notify a response whose payload is already encrypted (iv || ciphertext || tag)
+void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* payload, size_t payloadLen);
+
+// Settings requests from the paired client, see ble_settings.cpp
+void handleSettingsRequest(const toothpaste_SettingsRequest& request, SecureSession* session);
+
 void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen);
 
 #endif // BLE_H

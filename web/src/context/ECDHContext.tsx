@@ -21,6 +21,7 @@ export interface ECDHContextValue {
     savePeerPublicKey: (peerPublicKey: ArrayBuffer, clientID: string) => Promise<void>;
     encryptText: (unEncryptedData: string | Uint8Array<ArrayBuffer>, aad?: ArrayBuffer | null) => Promise<DataPacket>;
     decryptText: (ciphertextBase64: string) => Promise<string>;
+    decryptPayload: (payload: Uint8Array) => Promise<Uint8Array>;
     createEncryptedPackets: (
         packetId: DataPacket_PacketID,
         payload: EncryptedData,
@@ -314,6 +315,19 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
+    // Decrypt a payload the device encrypted with the session key: iv (12) || ciphertext || tag (16)
+    const decryptPayload = async (payload: Uint8Array): Promise<Uint8Array> => {
+        if (payload.length < 12 + 16) {
+            throw new Error("Encrypted payload too short");
+        }
+        const plaintext = await crypto.subtle.decrypt(
+            { name: "AES-GCM", iv: payload.slice(0, 12) },
+            aesKey.current!,
+            payload.slice(12)
+        );
+        return new Uint8Array(plaintext);
+    };
+
     /**
      * Create and encrypt a ToothPacket payload, yielding encrypted DataPackets
      * Generator function that can yield multiple packets if payload exceeds max size
@@ -442,6 +456,7 @@ export const ECDHProvider = ({ children }: { children: ReactNode }) => {
         savePeerPublicKey,
         encryptText,
         decryptText,
+        decryptPayload,
         createEncryptedPackets,
         loadKeys,
         processPeerKeyAndGenerateSharedSecret,

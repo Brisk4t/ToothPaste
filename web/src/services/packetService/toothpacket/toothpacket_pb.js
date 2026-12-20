@@ -8,7 +8,7 @@ import { enumDesc, fileDesc, messageDesc, tsEnum } from "@bufbuild/protobuf/code
  * Describes the file toothpacket.proto.
  */
 export const file_toothpacket = /*@__PURE__*/
-  fileDesc("ChF0b290aHBhY2tldC5wcm90bxIKdG9vdGhwYXN0ZSLsAQoKRGF0YVBhY2tldBIxCghwYWNrZXRJRBgBIAEoDjIfLnRvb3RocGFzdGUuRGF0YVBhY2tldC5QYWNrZXRJRBIUCgxwYWNrZXROdW1iZXIYAiABKA0SFAoMdG90YWxQYWNrZXRzGAMgASgNEhAKCHNsb3dNb2RlGAQgASgIEgoKAml2GAUgASgMEg8KB2RhdGFMZW4YBiABKA0SFQoNZW5jcnlwdGVkRGF0YRgHIAEoDBILCgN0YWcYCCABKAwiLAoIUGFja2V0SUQSDwoLREFUQV9QQUNLRVQQABIPCgtBVVRIX1BBQ0tFVBABIsoECg1FbmNyeXB0ZWREYXRhEjgKCnBhY2tldFR5cGUYASABKA4yJC50b290aHBhc3RlLkVuY3J5cHRlZERhdGEuUGFja2V0VHlwZRI0Cg5rZXlib2FyZFBhY2tldBgCIAEoCzIaLnRvb3RocGFzdGUuS2V5Ym9hcmRQYWNrZXRIABIyCg1rZXljb2RlUGFja2V0GAMgASgLMhkudG9vdGhwYXN0ZS5LZXljb2RlUGFja2V0SAASLgoLbW91c2VQYWNrZXQYBCABKAsyFy50b290aHBhc3RlLk1vdXNlUGFja2V0SAASMAoMcmVuYW1lUGFja2V0GAUgASgLMhgudG9vdGhwYXN0ZS5SZW5hbWVQYWNrZXRIABJCChVjb25zdW1lckNvbnRyb2xQYWNrZXQYBiABKAsyIS50b290aHBhc3RlLkNvbnN1bWVyQ29udHJvbFBhY2tldEgAEjoKEW1vdXNlSmlnZ2xlUGFja2V0GAcgASgLMh0udG9vdGhwYXN0ZS5Nb3VzZUppZ2dsZVBhY2tldEgAEjAKDHZlcmlmeVBhY2tldBgIIAEoCzIYLnRvb3RocGFzdGUuVmVyaWZ5UGFja2V0SAAicwoKUGFja2V0VHlwZRITCg9LRVlCT0FSRF9TVFJJTkcQABIUChBLRVlCT0FSRF9LRVlDT0RFEAESCQoFTU9VU0UQAhIKCgZSRU5BTUUQAxIUChBDT05TVU1FUl9DT05UUk9MEAQSDQoJQ09NUE9TSVRFEAVCDAoKcGFja2V0RGF0YSLtAQoOUmVzcG9uc2VQYWNrZXQSPQoMcmVzcG9uc2VUeXBlGAEgASgOMicudG9vdGhwYXN0ZS5SZXNwb25zZVBhY2tldC5SZXNwb25zZVR5cGUSFQoNY2hhbGxlbmdlRGF0YRgCIAEoDBIXCg9maXJtd2FyZVZlcnNpb24YAyABKAkibAoMUmVzcG9uc2VUeXBlEg0KCUtFRVBBTElWRRAAEhAKDFBFRVJfVU5LTk9XThABEg4KClBFRVJfS05PV04QAhINCglDSEFMTEVOR0UQAxISCg5ERUNSWVBUX0ZBSUxFRBAEEggKBFBPTkcQBSIxCg5LZXlib2FyZFBhY2tldBIPCgdtZXNzYWdlGAEgASgJEg4KBmxlbmd0aBgCIAEoDSIvCgxSZW5hbWVQYWNrZXQSDwoHbWVzc2FnZRgBIAEoCRIOCgZsZW5ndGgYAiABKA0iLQoNS2V5Y29kZVBhY2tldBIMCgRjb2RlGAEgASgMEg4KBmxlbmd0aBgCIAEoDSIdCgVGcmFtZRIJCgF4GAEgASgFEgkKAXkYAiABKAUidQoLTW91c2VQYWNrZXQSEgoKbnVtX2ZyYW1lcxgBIAEoDRIhCgZmcmFtZXMYAiADKAsyES50b290aHBhc3RlLkZyYW1lEg8KB2xfY2xpY2sYAyABKAUSDwoHcl9jbGljaxgEIAEoBRINCgV3aGVlbBgFIAEoBSI1ChVDb25zdW1lckNvbnRyb2xQYWNrZXQSDAoEY29kZRgBIAMoDRIOCgZsZW5ndGgYAiABKA0iIwoRTW91c2VKaWdnbGVQYWNrZXQSDgoGZW5hYmxlGAEgASgIIh0KDFZlcmlmeVBhY2tldBINCgVub25jZRgBIAEoDGIGcHJvdG8z");
+  fileDesc("ChF0b290aHBhY2tldC5wcm90bxIKdG9vdGhwYXN0ZSLsAQoKRGF0YVBhY2tldBIxCghwYWNrZXRJRBgBIAEoDjIfLnRvb3RocGFzdGUuRGF0YVBhY2tldC5QYWNrZXRJRBIUCgxwYWNrZXROdW1iZXIYAiABKA0SFAoMdG90YWxQYWNrZXRzGAMgASgNEhAKCHNsb3dNb2RlGAQgASgIEgoKAml2GAUgASgMEg8KB2RhdGFMZW4YBiABKA0SFQoNZW5jcnlwdGVkRGF0YRgHIAEoDBILCgN0YWcYCCABKAwiLAoIUGFja2V0SUQSDwoLREFUQV9QQUNLRVQQABIPCgtBVVRIX1BBQ0tFVBABIpEFCg1FbmNyeXB0ZWREYXRhEjgKCnBhY2tldFR5cGUYASABKA4yJC50b290aHBhc3RlLkVuY3J5cHRlZERhdGEuUGFja2V0VHlwZRI0Cg5rZXlib2FyZFBhY2tldBgCIAEoCzIaLnRvb3RocGFzdGUuS2V5Ym9hcmRQYWNrZXRIABIyCg1rZXljb2RlUGFja2V0GAMgASgLMhkudG9vdGhwYXN0ZS5LZXljb2RlUGFja2V0SAASLgoLbW91c2VQYWNrZXQYBCABKAsyFy50b290aHBhc3RlLk1vdXNlUGFja2V0SAASMAoMcmVuYW1lUGFja2V0GAUgASgLMhgudG9vdGhwYXN0ZS5SZW5hbWVQYWNrZXRIABJCChVjb25zdW1lckNvbnRyb2xQYWNrZXQYBiABKAsyIS50b290aHBhc3RlLkNvbnN1bWVyQ29udHJvbFBhY2tldEgAEjoKEW1vdXNlSmlnZ2xlUGFja2V0GAcgASgLMh0udG9vdGhwYXN0ZS5Nb3VzZUppZ2dsZVBhY2tldEgAEjAKDHZlcmlmeVBhY2tldBgIIAEoCzIYLnRvb3RocGFzdGUuVmVyaWZ5UGFja2V0SAASNgoPc2V0dGluZ3NSZXF1ZXN0GAkgASgLMhsudG9vdGhwYXN0ZS5TZXR0aW5nc1JlcXVlc3RIACKBAQoKUGFja2V0VHlwZRITCg9LRVlCT0FSRF9TVFJJTkcQABIUChBLRVlCT0FSRF9LRVlDT0RFEAESCQoFTU9VU0UQAhIKCgZSRU5BTUUQAxIUChBDT05TVU1FUl9DT05UUk9MEAQSDQoJQ09NUE9TSVRFEAUSDAoIU0VUVElOR1MQBkIMCgpwYWNrZXREYXRhIpUCCg5SZXNwb25zZVBhY2tldBI9CgxyZXNwb25zZVR5cGUYASABKA4yJy50b290aHBhc3RlLlJlc3BvbnNlUGFja2V0LlJlc3BvbnNlVHlwZRIVCg1jaGFsbGVuZ2VEYXRhGAIgASgMEhcKD2Zpcm13YXJlVmVyc2lvbhgDIAEoCRIYChBlbmNyeXB0ZWRQYXlsb2FkGAUgASgMInoKDFJlc3BvbnNlVHlwZRINCglLRUVQQUxJVkUQABIQCgxQRUVSX1VOS05PV04QARIOCgpQRUVSX0tOT1dOEAISDQoJQ0hBTExFTkdFEAMSEgoOREVDUllQVF9GQUlMRUQQBBIICgRQT05HEAUSDAoIU0VUVElOR1MQCSJZCg9TZXR0aW5nc1JlcXVlc3QSEgoIZ2V0SW5kZXgYASABKA1IABInCgNzZXQYAiABKAsyGC50b290aHBhc3RlLlNldHRpbmdWYWx1ZUgAQgkKB3JlcXVlc3QiKQoMU2V0dGluZ1ZhbHVlEgoKAmlkGAEgASgNEg0KBXZhbHVlGAIgASgFIrUCChFTZXR0aW5nRGVzY3JpcHRvchIKCgJpZBgBIAEoDRIwCgR0eXBlGAIgASgOMiIudG9vdGhwYXN0ZS5TZXR0aW5nRGVzY3JpcHRvci5UeXBlEg0KBWxhYmVsGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg0KBWdyb3VwGAUgASgJEgwKBHVuaXQYBiABKAkSCwoDbWluGAcgASgFEgsKA21heBgIIAEoBRIMCgRzdGVwGAkgASgFEg8KB29wdGlvbnMYCiADKAkSFAoMZGVmYXVsdFZhbHVlGAsgASgFEhcKD3Jlc3RhcnRSZXF1aXJlZBgMIAEoCBIUCgxhcHBsaWVkQnlXZWIYDSABKAgiIwoEVHlwZRIICgRCT09MEAASBwoDSU5UEAESCAoERU5VTRACIpICChBTZXR0aW5nc1Jlc3BvbnNlEjMKBnN0YXR1cxgBIAEoDjIjLnRvb3RocGFzdGUuU2V0dGluZ3NSZXNwb25zZS5TdGF0dXMSDQoFdG90YWwYAiABKA0SMQoKZGVzY3JpcHRvchgDIAEoCzIdLnRvb3RocGFzdGUuU2V0dGluZ0Rlc2NyaXB0b3ISKQoHY3VycmVudBgEIAEoCzIYLnRvb3RocGFzdGUuU2V0dGluZ1ZhbHVlIlwKBlN0YXR1cxIGCgJPSxAAEhMKD1VOS05PV05fU0VUVElORxABEhEKDUlOVkFMSURfVkFMVUUQAhIRCg1TVE9SQUdFX0VSUk9SEAMSDwoLQkFEX1JFUVVFU1QQBCIxCg5LZXlib2FyZFBhY2tldBIPCgdtZXNzYWdlGAEgASgJEg4KBmxlbmd0aBgCIAEoDSIvCgxSZW5hbWVQYWNrZXQSDwoHbWVzc2FnZRgBIAEoCRIOCgZsZW5ndGgYAiABKA0iLQoNS2V5Y29kZVBhY2tldBIMCgRjb2RlGAEgASgMEg4KBmxlbmd0aBgCIAEoDSIdCgVGcmFtZRIJCgF4GAEgASgFEgkKAXkYAiABKAUidQoLTW91c2VQYWNrZXQSEgoKbnVtX2ZyYW1lcxgBIAEoDRIhCgZmcmFtZXMYAiADKAsyES50b290aHBhc3RlLkZyYW1lEg8KB2xfY2xpY2sYAyABKAUSDwoHcl9jbGljaxgEIAEoBRINCgV3aGVlbBgFIAEoBSI1ChVDb25zdW1lckNvbnRyb2xQYWNrZXQSDAoEY29kZRgBIAMoDRIOCgZsZW5ndGgYAiABKA0iIwoRTW91c2VKaWdnbGVQYWNrZXQSDgoGZW5hYmxlGAEgASgIIh0KDFZlcmlmeVBhY2tldBINCgVub25jZRgBIAEoDGIGcHJvdG8z");
 
 /**
  * Describes the message toothpaste.DataPacket.
@@ -74,58 +74,110 @@ export const ResponsePacket_ResponseType = /*@__PURE__*/
   tsEnum(ResponsePacket_ResponseTypeSchema);
 
 /**
+ * Describes the message toothpaste.SettingsRequest.
+ * Use `create(SettingsRequestSchema)` to create a new message.
+ */
+export const SettingsRequestSchema = /*@__PURE__*/
+  messageDesc(file_toothpacket, 3);
+
+/**
+ * Describes the message toothpaste.SettingValue.
+ * Use `create(SettingValueSchema)` to create a new message.
+ */
+export const SettingValueSchema = /*@__PURE__*/
+  messageDesc(file_toothpacket, 4);
+
+/**
+ * Describes the message toothpaste.SettingDescriptor.
+ * Use `create(SettingDescriptorSchema)` to create a new message.
+ */
+export const SettingDescriptorSchema = /*@__PURE__*/
+  messageDesc(file_toothpacket, 5);
+
+/**
+ * Describes the enum toothpaste.SettingDescriptor.Type.
+ */
+export const SettingDescriptor_TypeSchema = /*@__PURE__*/
+  enumDesc(file_toothpacket, 5, 0);
+
+/**
+ * @generated from enum toothpaste.SettingDescriptor.Type
+ */
+export const SettingDescriptor_Type = /*@__PURE__*/
+  tsEnum(SettingDescriptor_TypeSchema);
+
+/**
+ * Describes the message toothpaste.SettingsResponse.
+ * Use `create(SettingsResponseSchema)` to create a new message.
+ */
+export const SettingsResponseSchema = /*@__PURE__*/
+  messageDesc(file_toothpacket, 6);
+
+/**
+ * Describes the enum toothpaste.SettingsResponse.Status.
+ */
+export const SettingsResponse_StatusSchema = /*@__PURE__*/
+  enumDesc(file_toothpacket, 6, 0);
+
+/**
+ * @generated from enum toothpaste.SettingsResponse.Status
+ */
+export const SettingsResponse_Status = /*@__PURE__*/
+  tsEnum(SettingsResponse_StatusSchema);
+
+/**
  * Describes the message toothpaste.KeyboardPacket.
  * Use `create(KeyboardPacketSchema)` to create a new message.
  */
 export const KeyboardPacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 3);
+  messageDesc(file_toothpacket, 7);
 
 /**
  * Describes the message toothpaste.RenamePacket.
  * Use `create(RenamePacketSchema)` to create a new message.
  */
 export const RenamePacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 4);
+  messageDesc(file_toothpacket, 8);
 
 /**
  * Describes the message toothpaste.KeycodePacket.
  * Use `create(KeycodePacketSchema)` to create a new message.
  */
 export const KeycodePacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 5);
+  messageDesc(file_toothpacket, 9);
 
 /**
  * Describes the message toothpaste.Frame.
  * Use `create(FrameSchema)` to create a new message.
  */
 export const FrameSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 6);
+  messageDesc(file_toothpacket, 10);
 
 /**
  * Describes the message toothpaste.MousePacket.
  * Use `create(MousePacketSchema)` to create a new message.
  */
 export const MousePacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 7);
+  messageDesc(file_toothpacket, 11);
 
 /**
  * Describes the message toothpaste.ConsumerControlPacket.
  * Use `create(ConsumerControlPacketSchema)` to create a new message.
  */
 export const ConsumerControlPacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 8);
+  messageDesc(file_toothpacket, 12);
 
 /**
  * Describes the message toothpaste.MouseJigglePacket.
  * Use `create(MouseJigglePacketSchema)` to create a new message.
  */
 export const MouseJigglePacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 9);
+  messageDesc(file_toothpacket, 13);
 
 /**
  * Describes the message toothpaste.VerifyPacket.
  * Use `create(VerifyPacketSchema)` to create a new message.
  */
 export const VerifyPacketSchema = /*@__PURE__*/
-  messageDesc(file_toothpacket, 10);
+  messageDesc(file_toothpacket, 14);
 

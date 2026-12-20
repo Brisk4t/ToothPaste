@@ -29,10 +29,17 @@ public:
     void blinkUpdate();    // Call this repeatedly in loop()
     bool isBlinking() { return blinking; }
 
+    // Scale every color by percent (0-100); re-shows the current color
+    void setBrightness(uint8_t percent);
+
 private:
     //rmt_obj_t* rmt;
     rmt_data_t led_data[24];
     gpio_num_t dataPin;
+
+    uint8_t brightness = 100;           // percent
+    uint8_t lastR = 0, lastG = 0, lastB = 0; // last color asked for, before scaling
+    bool started = false;
 
     uint8_t blinkR, blinkG, blinkB;
     unsigned long blinkInterval;

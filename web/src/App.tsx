@@ -6,6 +6,8 @@ import Navbar from "./components/Navigation/Navbar";
 import BulkSend from "./views/BulkSend";
 import LiveCapture from "./views/LiveCapture";
 import { BLEProvider } from "./context/BLEContext";
+import { SettingsProvider } from "./context/SettingsContext";
+import SettingsOverlay from "./components/overlays/SettingsOverlay";
 import ECDHOverlay from "./components/overlays/ECDHOverlay";
 import UpdateController from "./components/overlays/UpdateOverlay";
 import QuickStartOverlay from "./components/overlays/QuickStartOverlay";
@@ -25,6 +27,7 @@ function App() {
     // overlay's own prop types to accept props they don't use.
     const overlays: Record<string, ComponentType<any>> = {
       pair: ECDHOverlay,
+      settings: SettingsOverlay,
       update: UpdateController,
       quickstart: QuickStartOverlay,
     };
@@ -55,6 +58,7 @@ function App() {
     <DuckyscriptProvider>
       <ECDHProvider>
         <BLEProvider>
+          <SettingsProvider>
           <div className="flex flex-col h-dvh overflow-hidden bg-background relative">
             {/* Navbar - top layer */}
             <Navbar
@@ -86,6 +90,7 @@ function App() {
               />
             )}
           </div>
+          </SettingsProvider>
         </BLEProvider>
       </ECDHProvider>
     </DuckyscriptProvider>

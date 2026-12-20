@@ -191,6 +191,30 @@ export function createMouseJigglePacket(enable: boolean): EncryptedData {
     return encryptedPacket;
 }
 
+// Ask for the descriptor and value of the setting at this index
+export function createSettingsGetPacket(index: number): EncryptedData {
+    return create(ToothPacketPB.EncryptedDataSchema, {
+        packetType: ToothPacketPB.EncryptedData_PacketType.SETTINGS,
+        packetData: {
+            case: "settingsRequest",
+            value: create(ToothPacketPB.SettingsRequestSchema, { request: { case: "getIndex", value: index } }),
+        },
+    });
+}
+
+// Change a setting's value
+export function createSettingsSetPacket(id: number, value: number): EncryptedData {
+    return create(ToothPacketPB.EncryptedDataSchema, {
+        packetType: ToothPacketPB.EncryptedData_PacketType.SETTINGS,
+        packetData: {
+            case: "settingsRequest",
+            value: create(ToothPacketPB.SettingsRequestSchema, {
+                request: { case: "set", value: create(ToothPacketPB.SettingValueSchema, { id, value }) },
+            }),
+        },
+    });
+}
+
 export function unpackResponsePacket(responsePacketBytes: Uint8Array): ResponsePacket {
     // Deserialize the ResponsePacket from binary data
     return fromBinary(ToothPacketPB.ResponsePacketSchema, responsePacketBytes);

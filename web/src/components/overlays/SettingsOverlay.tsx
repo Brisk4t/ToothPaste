@@ -1,0 +1,210 @@
+import { useContext, useEffect, useRef, useState } from 'react';
+import { Typography, Spinner, Button } from "@material-tailwind/react";
+import { ExclamationTriangleIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
+import { BLEContext } from '../../context/BLEContext';
+import { useSettings } from '../../context/SettingsContext';
+import type { DeviceSetting } from '../../context/SettingsContext';
+import { SettingDescriptor_Type } from '../../services/packetService/toothpacket/toothpacket_pb.js';
+
+interface SettingsOverlayProps {
+    onChangeOverlay: (overlay: string | null) => void;
+}
+
+// Wait this long after the last slider movement before saving
+const SLIDER_SAVE_DELAY_MS = 300;
+
+// One setting: a control picked from its type, saved to the device on change
+function SettingRow({ setting }: { setting: DeviceSetting }) {
+    const { setValue } = useSettings();
+    const { descriptor } = setting;
+    const [draft, setDraft] = useState(setting.value);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Follow the device's value (e.g. after a refused change)
+    useEffect(() => { setDraft(setting.value); }, [setting.value]);
+    useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+    const save = async (value: number) => {
+        setSaving(true);
+        setError(null);
+        try {
+            await setValue(descriptor.id, value);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+            setDraft(setting.value);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // Sliders save once they stop moving
+    const saveLater = (value: number) => {
+        setDraft(value);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => { void save(value); }, SLIDER_SAVE_DELAY_MS);
+    };
+
+    let control;
+    if (descriptor.type === SettingDescriptor_Type.BOOL) {
+        const on = draft !== 0;
+        control = (
+            <button
+                role="switch"
+                aria-checked={on}
+                aria-label={descriptor.label}
+                disabled={saving}
+                onClick={() => { setDraft(on ? 0 : 1); void save(on ? 0 : 1); }}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${on ? "bg-primary" : "bg-ash"}`}
+            >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-text transition-all ${on ? "left-[1.375rem]" : "left-0.5"}`} />
+            </button>
+        );
+    }
+    else if (descriptor.type === SettingDescriptor_Type.ENUM) {
+        control = (
+            <select
+                value={draft}
+                disabled={saving}
+                aria-label={descriptor.label}
+                onChange={(e) => { const v = Number(e.target.value); setDraft(v); void save(v); }}
+                className="bg-ink text-text border border-ash rounded-md px-2 py-1 font-body focus:outline-none focus:border-primary"
+            >
+                {descriptor.options.map((option, i) => (
+                    <option key={i} value={i}>{option}</option>
+                ))}
+            </select>
+        );
+    }
+    else {
+        control = (
+            <div className="flex items-center gap-3 w-full sm:w-56">
+                <input
+                    type="range"
+                    min={descriptor.min}
+                    max={descriptor.max}
+                    step={descriptor.step || 1}
+                    value={draft}
+                    aria-label={descriptor.label}
+                    onChange={(e) => saveLater(Number(e.target.value))}
+                    className="w-full accent-primary"
+                />
+                <Typography className="text-text font-body text-sm w-14 text-right shrink-0">
+                    {draft}{descriptor.unit}
+                </Typography>
+            </div>
+        );
+    }
+
+    return (
+        <div className="py-3 border-b border-ash last:border-b-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                    <Typography className="text-text font-header font-semibold flex items-center gap-2">
+                        {descriptor.label}
+                        {saving && <Spinner className="h-4 w-4" />}
+                    </Typography>
+                    {descriptor.description && (
+                        <Typography className="text-dust text-sm font-body">{descriptor.description}</Typography>
+                    )}
+                    {descriptor.restartRequired && (
+                        <Typography className="text-dust text-xs font-body italic">
+                            Takes effect after the device restarts (unplug it and plug it back in)
+                        </Typography>
+                    )}
+                </div>
+                {control}
+            </div>
+            {error && (
+                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
+            )}
+        </div>
+    );
+}
+
+// Settings screen, built from the settings the connected device reports
+const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
+    const { device } = useContext(BLEContext)!;
+    const { settings, loadState, error, reload } = useSettings();
+
+    // Close overlay if device disconnects
+    useEffect(() => {
+        if (!device) {
+            onChangeOverlay(null);
+        }
+    }, [device, onChangeOverlay]);
+
+    // Group settings in the order the device lists them
+    const groups: { name: string; items: DeviceSetting[] }[] = [];
+    for (const setting of settings) {
+        const name = setting.descriptor.group || "General";
+        let group = groups.find((g) => g.name === name);
+        if (!group) {
+            group = { name, items: [] };
+            groups.push(group);
+        }
+        group.items.push(setting);
+    }
+
+    return (
+        <div className="fixed inset-0 bg-ash/60 flex flex-col justify-center items-center z-[9999]" onClick={() => onChangeOverlay(null)}>
+            <div className="bg-ink p-5 rounded-lg w-11/12 max-w-xl max-h-[85vh] flex flex-col shadow-lg relative" onClick={(e) => e.stopPropagation()}>
+                {/* Close Button*/}
+                <button
+                    onClick={() => onChangeOverlay(null)}
+                    className="absolute top-2.5 right-2.5 bg-transparent border-0 text-2xl cursor-pointer text-text"
+                >
+                ×
+                </button>
+
+                <Typography variant="h4" className="text-text font-header normal-case font-semibold mb-2 pr-6">
+                    <span className="text-dust">Settings - </span>
+                    <span className="text-text">{device?.name ?? ""}</span>
+                </Typography>
+
+                <div className="overflow-y-auto">
+                    {loadState === "loading" && (
+                        <div className="flex justify-center py-8"><Spinner className="h-8 w-8" /></div>
+                    )}
+
+                    {loadState === "idle" && (
+                        <Typography className="text-dust font-body py-4">
+                            Connect and pair a device to change its settings.
+                        </Typography>
+                    )}
+
+                    {loadState === "unsupported" && (
+                        <Typography className="text-dust font-body py-4">
+                            This device's firmware has no settings, or didn't answer. Settings need firmware 0.11.0 or later.
+                        </Typography>
+                    )}
+
+                    {loadState === "error" && (
+                        <div className="flex flex-col items-start gap-2 py-4">
+                            <div className="flex items-start gap-2">
+                                <ExclamationTriangleIcon className="h-6 w-6 text-orange shrink-0" />
+                                <Typography className="text-orange font-body">Couldn't load settings: {error}</Typography>
+                            </div>
+                            <Button onClick={() => { void reload(); }} className="bg-primary text-text normal-case font-header p-2 flex items-center">
+                                <ArrowPathIcon className="h-4 w-4 mr-1" />
+                                Try again
+                            </Button>
+                        </div>
+                    )}
+
+                    {loadState === "ready" && groups.map((group) => (
+                        <div key={group.name} className="mt-3">
+                            <Typography className="text-dust font-header text-xs uppercase tracking-wider">{group.name}</Typography>
+                            {group.items.map((setting) => (
+                                <SettingRow key={setting.descriptor.id} setting={setting} />
+                            ))}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default SettingsOverlay;

@@ -14,6 +14,7 @@ import {
     CpuChipIcon,
     SignalSlashIcon,
     SignalIcon,
+    Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
 
 import { useBLEContext, ConnectionStatus } from "../../context/BLEContext";
@@ -490,6 +491,17 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                             <Typography className="font-header">Quick Start</Typography>
                         </button>
 
+                        {/* Device settings, once the connection is verified */}
+                        {status === ConnectionStatus.ready && (
+                            <button
+                                className="flex items-center space-x-1 p-2 gap-2 rounded hover:bg-ash"
+                                onClick={() => onChangeOverlay("settings")}
+                            >
+                                <Cog6ToothIcon className="h-5 w-5" />
+                                <Typography className="font-header">Settings</Typography>
+                            </button>
+                        )}
+
                         {/* Visible whenever a device is connected, in any state —
                             the escape hatch when stored keys go stale (mismatch) */}
                         {device !== null && (
@@ -615,6 +627,19 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                             <PlayCircleIcon className="h-5 w-5" />
                             <span>Quick Start</span>
                         </button>
+
+                        {status === ConnectionStatus.ready && (
+                            <button
+                                className="flex font-header items-center space-x-1 px-3 py-2 gap-1 rounded hover:bg-ash"
+                                onClick={() => {
+                                    onChangeOverlay("settings");
+                                    setIsOpen(false);
+                                }}
+                            >
+                                <Cog6ToothIcon className="h-5 w-5" />
+                                <span>Settings</span>
+                            </button>
+                        )}
 
                         {device !== null && (
                             <button

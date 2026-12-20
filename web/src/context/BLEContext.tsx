@@ -15,7 +15,7 @@ import { toBinary } from "@bufbuild/protobuf";
 import { getErrorMessage } from "../lib/utils";
 
 import * as ToothPacketPB from '../services/packetService/toothpacket/toothpacket_pb.js';
-import type { DataPacket, EncryptedData } from '../services/packetService/toothpacket/toothpacket_pb.js';
+import type { DataPacket, EncryptedData, ResponsePacket, ResponsePacket_ResponseType } from '../services/packetService/toothpacket/toothpacket_pb.js';
 
 type ClipboardDevice = BluetoothDevice & { macAddress?: string };
 
@@ -38,6 +38,14 @@ interface ReadySignal {
     resolve: (() => void) | null;
 }
 
+// Someone waiting for the next response packet of certain types (see waitForResponse)
+interface ResponseWaiter {
+    types: ResponsePacket_ResponseType[];
+    resolve: (packet: ResponsePacket) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+}
+
 export interface BLEContextValue {
     device: ClipboardDevice | null;
     server: BluetoothRemoteGATTServer | null;
@@ -47,6 +55,7 @@ export interface BLEContextValue {
     readyToReceive: RefObject<ReadySignal>;
     sendEncrypted: (inputPayload: unknown, prefix?: number) => Promise<void>;
     sendUnencrypted: (inputString: string) => Promise<void>;
+    waitForResponse: (types: ResponsePacket_ResponseType[], timeoutMs: number) => Promise<ResponsePacket>;
     retryVerify: () => void;
     lastSendError: string | null;
     dismissSendError: () => void;
@@ -84,6 +93,46 @@ export function BLEProvider({ children }: { children: ReactNode }) {
     const readyToReceive = useRef<ReadySignal>({ promise: null, resolve: null });
 
     const sendChainRef = useRef<Promise<void>>(Promise.resolve());
+
+    // Pending waitForResponse() calls, resolved from the response notification handler
+    const responseWaitersRef = useRef<ResponseWaiter[]>([]);
+
+    // Resolve with the next response packet of one of these types; rejects on
+    // timeout or disconnect. Call before sending the request so the reply can't be missed.
+    const waitForResponse = (types: ResponsePacket_ResponseType[], timeoutMs: number): Promise<ResponsePacket> =>
+        new Promise<ResponsePacket>((resolve, reject) => {
+            const waiter: ResponseWaiter = {
+                types,
+                resolve,
+                reject,
+                timer: setTimeout(() => {
+                    responseWaitersRef.current = responseWaitersRef.current.filter((w) => w !== waiter);
+                    reject(new Error("Timed out waiting for the device"));
+                }, timeoutMs),
+            };
+            responseWaitersRef.current.push(waiter);
+        });
+
+    // Hand a response packet to every waiter expecting its type
+    const dispatchToWaiters = (packet: ResponsePacket) => {
+        const matching = responseWaitersRef.current.filter((w) => w.types.includes(packet.responseType));
+        if (matching.length === 0) return;
+        responseWaitersRef.current = responseWaitersRef.current.filter((w) => !matching.includes(w));
+        for (const w of matching) {
+            clearTimeout(w.timer);
+            w.resolve(packet);
+        }
+    };
+
+    // Fail every pending waiter (the connection went away)
+    const rejectAllWaiters = (reason: string) => {
+        const waiters = responseWaitersRef.current;
+        responseWaitersRef.current = [];
+        for (const w of waiters) {
+            clearTimeout(w.timer);
+            w.reject(new Error(reason));
+        }
+    };
 
     // Run a send task after every previously queued send has settled
     const enqueueSend = (task: () => Promise<void>): Promise<void> => {
@@ -241,6 +290,7 @@ export function BLEProvider({ children }: { children: ReactNode }) {
                 const bytesArray = new Uint8Array(responsePacketBytes.buffer, responsePacketBytes.byteOffset, responsePacketBytes.byteLength);
 
                 var responsePacket = unpackResponsePacket(bytesArray);
+                dispatchToWaiters(responsePacket);
 
                 if (responsePacket.responseType === ToothPacketPB.ResponsePacket_ResponseType.CHALLENGE) {
                     // Firmware >= 0.10.0: verify the derived key via VERIFY/PONG
@@ -319,6 +369,7 @@ export function BLEProvider({ children }: { children: ReactNode }) {
             // Set an on disconnect listener
             device.addEventListener("gattserverdisconnected", () => {
                 clearVerifyTimer(); // Cancel any in-flight VERIFY exchange
+                rejectAllWaiters("Device disconnected"); // Fail requests still waiting for a reply
                 sendErrorShownRef.current = false; // Re-arm the send-failure toast
                 setStatus(ConnectionStatus.disconnected); // Set status to disconnected
                 setDevice(null); // Clear the device object, not doing this causes inconsistent connections when trying to reconnect
@@ -416,10 +467,11 @@ export function BLEProvider({ children }: { children: ReactNode }) {
         readyToReceive,
         sendEncrypted,
         sendUnencrypted,
+        waitForResponse,
         retryVerify,
         lastSendError,
         dismissSendError,
-    }), [device, server, pktCharacteristic, status, connectToDevice, readyToReceive, sendEncrypted, sendUnencrypted, retryVerify, lastSendError, dismissSendError]);
+    }), [device, server, pktCharacteristic, status, connectToDevice, readyToReceive, sendEncrypted, sendUnencrypted, waitForResponse, retryVerify, lastSendError, dismissSendError]);
 
     return (
         <BLEContext.Provider value={contextValue}>

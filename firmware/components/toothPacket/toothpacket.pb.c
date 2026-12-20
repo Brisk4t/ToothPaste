@@ -12,7 +12,19 @@ PB_BIND(toothpaste_DataPacket, toothpaste_DataPacket, 2)
 PB_BIND(toothpaste_EncryptedData, toothpaste_EncryptedData, AUTO)
 
 
-PB_BIND(toothpaste_ResponsePacket, toothpaste_ResponsePacket, AUTO)
+PB_BIND(toothpaste_ResponsePacket, toothpaste_ResponsePacket, 2)
+
+
+PB_BIND(toothpaste_SettingsRequest, toothpaste_SettingsRequest, AUTO)
+
+
+PB_BIND(toothpaste_SettingValue, toothpaste_SettingValue, AUTO)
+
+
+PB_BIND(toothpaste_SettingDescriptor, toothpaste_SettingDescriptor, 2)
+
+
+PB_BIND(toothpaste_SettingsResponse, toothpaste_SettingsResponse, 2)
 
 
 PB_BIND(toothpaste_KeyboardPacket, toothpaste_KeyboardPacket, AUTO)
@@ -37,6 +49,10 @@ PB_BIND(toothpaste_MouseJigglePacket, toothpaste_MouseJigglePacket, AUTO)
 
 
 PB_BIND(toothpaste_VerifyPacket, toothpaste_VerifyPacket, AUTO)
+
+
+
+
 
 
 

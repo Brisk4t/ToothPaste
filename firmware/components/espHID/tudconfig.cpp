@@ -69,7 +69,7 @@ tusb_desc_device_t const desc_device =
     .bNumConfigurations = 0x01
 };
 
-static const uint8_t hid_configuration_descriptor[] = {
+static uint8_t hid_configuration_descriptor[] = {
     // Configuration number, interface count, string index, total length, attribute, power in mA
     TUD_CONFIG_DESCRIPTOR(1, 3, 0, TUSB_DESC_TOTAL_LEN, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500),
 
@@ -127,8 +127,31 @@ void sendTestString()
     }
 }
 
+// Endpoint polling interval in ms (full speed: 1 ms = 1000 Hz); set before hidSetup()
+static uint8_t usbPollIntervalMs = 1;
+
+void setUsbPollInterval(uint8_t intervalMs)
+{
+    usbPollIntervalMs = (intervalMs == 0) ? 1 : intervalMs;
+}
+
+// Write the polling interval into every endpoint descriptor's bInterval
+static void applyPollInterval(uint8_t* desc, size_t len)
+{
+    size_t i = 0;
+    while (i + 1 < len && desc[i] != 0) {
+        if (desc[i + 1] == TUSB_DESC_ENDPOINT && i + 6 < len) {
+            desc[i + 6] = usbPollIntervalMs;
+        }
+        i += desc[i];
+    }
+}
+
 void tudsetup()
 { 
+  applyPollInterval(hid_configuration_descriptor, sizeof(hid_configuration_descriptor));
+  ESP_LOGI(TAG, "USB polling interval %u ms", usbPollIntervalMs);
+
   //init_ascii_to_hid();
   tinyusb_config_t tusb_cfg = {};
     tusb_cfg.device_descriptor = &desc_device;

@@ -101,6 +101,13 @@ void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session)
       break;
     }
 
+    case toothpaste_EncryptedData_settingsRequest_tag:
+    {
+      ESP_LOGD(TAG, "SETTINGS  decrypt=%lldus  request=%u", decryptUs, decrypted.packetData.settingsRequest.which_request);
+      handleSettingsRequest(decrypted.packetData.settingsRequest, session);
+      break;
+    }
+
     case toothpaste_EncryptedData_renamePacket_tag:
     {
       auto& rp = decrypted.packetData.renamePacket;
@@ -137,6 +144,30 @@ void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, c
 
   if (!pb_encode(&stream, toothpaste_ResponsePacket_fields, &responsePacket)) {
     ESP_LOGE(TAG, "Encoding response packet failed: %s", PB_GET_ERROR(&stream));
+    return;
+  }
+
+  responseCharacteristic->setValue(buffer, stream.bytes_written);
+  responseCharacteristic->notify();
+}
+
+void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* payload, size_t payloadLen)
+{
+  toothpaste_ResponsePacket responsePacket = toothpaste_ResponsePacket_init_default;
+  strlcpy(responsePacket.firmwareVersion, FIRMWARE_VERSION, sizeof(responsePacket.firmwareVersion)); // web apps before 0.11.0 check it on every response
+  responsePacket.responseType = responseType;
+
+  if (payloadLen > sizeof(responsePacket.encryptedPayload.bytes)) {
+    ESP_LOGE(TAG, "Encrypted response too long (%u bytes)", (unsigned)payloadLen);
+    return;
+  }
+  memcpy(responsePacket.encryptedPayload.bytes, payload, payloadLen);
+  responsePacket.encryptedPayload.size = payloadLen;
+
+  uint8_t buffer[256]; // one notification at the 256-byte MTU
+  pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
+  if (!pb_encode(&stream, toothpaste_ResponsePacket_fields, &responsePacket)) {
+    ESP_LOGE(TAG, "Encoding encrypted response failed: %s", PB_GET_ERROR(&stream));
     return;
   }
 

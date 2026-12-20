@@ -157,6 +157,12 @@ export declare type EncryptedData = Message<"toothpaste.EncryptedData"> & {
      */
     value: VerifyPacket;
     case: "verifyPacket";
+  } | {
+    /**
+     * @generated from field: toothpaste.SettingsRequest settingsRequest = 9;
+     */
+    value: SettingsRequest;
+    case: "settingsRequest";
   } | { case: undefined; value?: undefined };
 };
 
@@ -201,6 +207,11 @@ export enum EncryptedData_PacketType {
    * @generated from enum value: COMPOSITE = 5;
    */
   COMPOSITE = 5,
+
+  /**
+   * @generated from enum value: SETTINGS = 6;
+   */
+  SETTINGS = 6,
 }
 
 /**
@@ -232,6 +243,13 @@ export declare type ResponsePacket = Message<"toothpaste.ResponsePacket"> & {
    * @generated from field: string firmwareVersion = 3;
    */
   firmwareVersion: string;
+
+  /**
+   * iv (12) || ciphertext || tag (16), session key; 200 bytes max
+   *
+   * @generated from field: bytes encryptedPayload = 5;
+   */
+  encryptedPayload: Uint8Array;
 };
 
 /**
@@ -279,12 +297,273 @@ export enum ResponsePacket_ResponseType {
    * @generated from enum value: PONG = 5;
    */
   PONG = 5,
+
+  /**
+   * SettingsResponse, encrypted, in encryptedPayload
+   *
+   * @generated from enum value: SETTINGS = 9;
+   */
+  SETTINGS = 9,
 }
 
 /**
  * Describes the enum toothpaste.ResponsePacket.ResponseType.
  */
 export declare const ResponsePacket_ResponseTypeSchema: GenEnum<ResponsePacket_ResponseType>;
+
+/**
+ * Settings: the device owns the list of settings and describes each one, so the
+ * web app builds its settings screen from whatever the device reports.
+ * Requests ride in EncryptedData; each gets one SETTINGS response.
+ *
+ * @generated from message toothpaste.SettingsRequest
+ */
+export declare type SettingsRequest = Message<"toothpaste.SettingsRequest"> & {
+  /**
+   * @generated from oneof toothpaste.SettingsRequest.request
+   */
+  request: {
+    /**
+     * describe the setting at this index (0 .. total-1)
+     *
+     * @generated from field: uint32 getIndex = 1;
+     */
+    value: number;
+    case: "getIndex";
+  } | {
+    /**
+     * change a setting
+     *
+     * @generated from field: toothpaste.SettingValue set = 2;
+     */
+    value: SettingValue;
+    case: "set";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message toothpaste.SettingsRequest.
+ * Use `create(SettingsRequestSchema)` to create a new message.
+ */
+export declare const SettingsRequestSchema: GenMessage<SettingsRequest>;
+
+/**
+ * @generated from message toothpaste.SettingValue
+ */
+export declare type SettingValue = Message<"toothpaste.SettingValue"> & {
+  /**
+   * SettingDescriptor.id, stable across firmware versions
+   *
+   * @generated from field: uint32 id = 1;
+   */
+  id: number;
+
+  /**
+   * BOOL 0/1, INT the number, ENUM the option index
+   *
+   * @generated from field: int32 value = 2;
+   */
+  value: number;
+};
+
+/**
+ * Describes the message toothpaste.SettingValue.
+ * Use `create(SettingValueSchema)` to create a new message.
+ */
+export declare const SettingValueSchema: GenMessage<SettingValue>;
+
+/**
+ * @generated from message toothpaste.SettingDescriptor
+ */
+export declare type SettingDescriptor = Message<"toothpaste.SettingDescriptor"> & {
+  /**
+   * @generated from field: uint32 id = 1;
+   */
+  id: number;
+
+  /**
+   * @generated from field: toothpaste.SettingDescriptor.Type type = 2;
+   */
+  type: SettingDescriptor_Type;
+
+  /**
+   * 32 bytes max
+   *
+   * @generated from field: string label = 3;
+   */
+  label: string;
+
+  /**
+   * 80 bytes max
+   *
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * 16 bytes max
+   *
+   * @generated from field: string group = 5;
+   */
+  group: string;
+
+  /**
+   * 8 bytes max
+   *
+   * @generated from field: string unit = 6;
+   */
+  unit: string;
+
+  /**
+   * @generated from field: int32 min = 7;
+   */
+  min: number;
+
+  /**
+   * @generated from field: int32 max = 8;
+   */
+  max: number;
+
+  /**
+   * @generated from field: int32 step = 9;
+   */
+  step: number;
+
+  /**
+   * ENUM labels, 6 max, 16 bytes each
+   *
+   * @generated from field: repeated string options = 10;
+   */
+  options: string[];
+
+  /**
+   * @generated from field: int32 defaultValue = 11;
+   */
+  defaultValue: number;
+
+  /**
+   * a new value takes effect after the device restarts
+   *
+   * @generated from field: bool restartRequired = 12;
+   */
+  restartRequired: boolean;
+
+  /**
+   * stored on the device, used by the web app
+   *
+   * @generated from field: bool appliedByWeb = 13;
+   */
+  appliedByWeb: boolean;
+};
+
+/**
+ * Describes the message toothpaste.SettingDescriptor.
+ * Use `create(SettingDescriptorSchema)` to create a new message.
+ */
+export declare const SettingDescriptorSchema: GenMessage<SettingDescriptor>;
+
+/**
+ * @generated from enum toothpaste.SettingDescriptor.Type
+ */
+export enum SettingDescriptor_Type {
+  /**
+   * @generated from enum value: BOOL = 0;
+   */
+  BOOL = 0,
+
+  /**
+   * min..max in steps of step
+   *
+   * @generated from enum value: INT = 1;
+   */
+  INT = 1,
+
+  /**
+   * index into options
+   *
+   * @generated from enum value: ENUM = 2;
+   */
+  ENUM = 2,
+}
+
+/**
+ * Describes the enum toothpaste.SettingDescriptor.Type.
+ */
+export declare const SettingDescriptor_TypeSchema: GenEnum<SettingDescriptor_Type>;
+
+/**
+ * Sent encrypted in ResponsePacket.encryptedPayload
+ *
+ * @generated from message toothpaste.SettingsResponse
+ */
+export declare type SettingsResponse = Message<"toothpaste.SettingsResponse"> & {
+  /**
+   * @generated from field: toothpaste.SettingsResponse.Status status = 1;
+   */
+  status: SettingsResponse_Status;
+
+  /**
+   * number of settings the device has
+   *
+   * @generated from field: uint32 total = 2;
+   */
+  total: number;
+
+  /**
+   * answer to getIndex
+   *
+   * @generated from field: toothpaste.SettingDescriptor descriptor = 3;
+   */
+  descriptor?: SettingDescriptor;
+
+  /**
+   * the setting's value after the request
+   *
+   * @generated from field: toothpaste.SettingValue current = 4;
+   */
+  current?: SettingValue;
+};
+
+/**
+ * Describes the message toothpaste.SettingsResponse.
+ * Use `create(SettingsResponseSchema)` to create a new message.
+ */
+export declare const SettingsResponseSchema: GenMessage<SettingsResponse>;
+
+/**
+ * @generated from enum toothpaste.SettingsResponse.Status
+ */
+export enum SettingsResponse_Status {
+  /**
+   * @generated from enum value: OK = 0;
+   */
+  OK = 0,
+
+  /**
+   * @generated from enum value: UNKNOWN_SETTING = 1;
+   */
+  UNKNOWN_SETTING = 1,
+
+  /**
+   * @generated from enum value: INVALID_VALUE = 2;
+   */
+  INVALID_VALUE = 2,
+
+  /**
+   * @generated from enum value: STORAGE_ERROR = 3;
+   */
+  STORAGE_ERROR = 3,
+
+  /**
+   * @generated from enum value: BAD_REQUEST = 4;
+   */
+  BAD_REQUEST = 4,
+}
+
+/**
+ * Describes the enum toothpaste.SettingsResponse.Status.
+ */
+export declare const SettingsResponse_StatusSchema: GenEnum<SettingsResponse_Status>;
 
 /**
  * Arbitrary String Data (processed based on packet type byte)
