@@ -23,6 +23,9 @@ toothpaste.ResponsePacket.firmwareVersion max_size:50
 # Verify packets (connection verification nonce)
 toothpaste.VerifyPacket.nonce max_size:16
 
+# Device info (read after connecting)
+toothpaste.DeviceInfo.firmwareVersion max_size:50
+
 # Settings (each SettingsResponse must fit one encrypted notification)
 toothpaste.ResponsePacket.encryptedPayload max_size:200
 toothpaste.SettingDescriptor.label        max_size:32

@@ -47,7 +47,7 @@ extern "C" void app_main() {
 
     // Single press callback
     registerButtonCallback(ButtonEvent::SINGLE_PRESS, []() {
-        if (stateManager->getState() == PAIRING) {
+        if (stateManager->getState() == PAIRING && sec.securePairingAvailable()) {
             sendString(sec.base64pubKey, 45, true); // Resend public key over HID
         }
     });

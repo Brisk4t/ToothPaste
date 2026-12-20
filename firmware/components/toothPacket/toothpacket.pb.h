@@ -13,7 +13,12 @@
 /* Packet.Header */
 typedef enum _toothpaste_DataPacket_PacketID {
     toothpaste_DataPacket_PacketID_DATA_PACKET = 0,
-    toothpaste_DataPacket_PacketID_AUTH_PACKET = 1
+    toothpaste_DataPacket_PacketID_AUTH_PACKET = 1,
+    /* Code pairing (CPace PAKE), all unencrypted; payload in encryptedData:
+ Only accepted while the device reports DeviceInfo.pairingMode = UNSECURED */
+    toothpaste_DataPacket_PacketID_CODE_PAIR_START = 2, /* web nonce (16 bytes); device types a one-time code on the host */
+    toothpaste_DataPacket_PacketID_CODE_PAIR_SHARE = 3, /* Ya (32) || web P-256 public key, uncompressed (65) */
+    toothpaste_DataPacket_PacketID_CODE_PAIR_CONFIRM = 4 /* Ta, web key-confirmation tag (64) */
 } toothpaste_DataPacket_PacketID;
 
 /* 1 byte */
@@ -35,8 +40,28 @@ typedef enum _toothpaste_ResponsePacket_ResponseType {
     toothpaste_ResponsePacket_ResponseType_CHALLENGE = 3,
     toothpaste_ResponsePacket_ResponseType_DECRYPT_FAILED = 4, /* received a packet but GCM authentication failed (key mismatch) */
     toothpaste_ResponsePacket_ResponseType_PONG = 5, /* VERIFY packet decrypted OK, nonce echoed back in challengeData */
+    /* Code pairing replies; payload in challengeData: */
+    toothpaste_ResponsePacket_ResponseType_CODE_PAIR_READY = 6, /* code was typed on the host; device nonce (16 bytes) */
+    toothpaste_ResponsePacket_ResponseType_CODE_PAIR_RESPONSE = 7, /* Yb (32) || device P-256 public key, compressed (33) || Tb (64) */
+    toothpaste_ResponsePacket_ResponseType_CODE_PAIR_FAILED = 8, /* reason in codePairError; the session is over */
     toothpaste_ResponsePacket_ResponseType_SETTINGS = 9 /* SettingsResponse, encrypted, in encryptedPayload */
 } toothpaste_ResponsePacket_ResponseType;
+
+/* Why a code pairing attempt was refused or failed */
+typedef enum _toothpaste_ResponsePacket_CodePairError {
+    toothpaste_ResponsePacket_CodePairError_CP_NONE = 0,
+    toothpaste_ResponsePacket_CodePairError_CP_NOT_ALLOWED = 1, /* the device is in secure mode */
+    toothpaste_ResponsePacket_CodePairError_CP_RATE_LIMITED = 2, /* too soon after the last attempt, or locked out after failures */
+    toothpaste_ResponsePacket_CodePairError_CP_WRONG_CODE = 3, /* key confirmation failed: the code entered didn't match */
+    toothpaste_ResponsePacket_CodePairError_CP_BAD_REQUEST = 4, /* malformed message, or sent out of order */
+    toothpaste_ResponsePacket_CodePairError_CP_TIMED_OUT = 5, /* the code expired before the pairing finished */
+    toothpaste_ResponsePacket_CodePairError_CP_INTERNAL = 6 /* key generation or crypto failure on the device */
+} toothpaste_ResponsePacket_CodePairError;
+
+typedef enum _toothpaste_DeviceInfo_PairingMode {
+    toothpaste_DeviceInfo_PairingMode_SECURE = 0, /* pair by pasting the key typed out after a button hold (default) */
+    toothpaste_DeviceInfo_PairingMode_UNSECURED = 1 /* pair by entering a one-time code the device types (code pairing) */
+} toothpaste_DeviceInfo_PairingMode;
 
 typedef enum _toothpaste_SettingDescriptor_Type {
     toothpaste_SettingDescriptor_Type_BOOL = 0,
@@ -75,9 +100,16 @@ typedef PB_BYTES_ARRAY_T(200) toothpaste_ResponsePacket_encryptedPayload_t;
 typedef struct _toothpaste_ResponsePacket {
     toothpaste_ResponsePacket_ResponseType responseType;
     toothpaste_ResponsePacket_challengeData_t challengeData; /* 150 bytes max */
-    char firmwareVersion[50]; /* 50 bytes max */
+    char firmwareVersion[50]; /* 50 bytes max; for web apps before 0.11.0, newer ones read DeviceInfo */
+    toothpaste_ResponsePacket_CodePairError codePairError; /* set with CODE_PAIR_FAILED */
     toothpaste_ResponsePacket_encryptedPayload_t encryptedPayload; /* iv (12) || ciphertext || tag (16), session key; 200 bytes max */
 } toothpaste_ResponsePacket;
+
+/* Readable on the device-info characteristic right after connecting, before any pairing */
+typedef struct _toothpaste_DeviceInfo {
+    char firmwareVersion[50]; /* 50 bytes max; readable before pairing */
+    toothpaste_DeviceInfo_PairingMode pairingMode;
+} toothpaste_DeviceInfo;
 
 typedef struct _toothpaste_SettingValue {
     uint32_t id; /* SettingDescriptor.id, stable across firmware versions */
@@ -197,8 +229,8 @@ extern "C" {
 
 /* Helper constants for enums */
 #define _toothpaste_DataPacket_PacketID_MIN toothpaste_DataPacket_PacketID_DATA_PACKET
-#define _toothpaste_DataPacket_PacketID_MAX toothpaste_DataPacket_PacketID_AUTH_PACKET
-#define _toothpaste_DataPacket_PacketID_ARRAYSIZE ((toothpaste_DataPacket_PacketID)(toothpaste_DataPacket_PacketID_AUTH_PACKET+1))
+#define _toothpaste_DataPacket_PacketID_MAX toothpaste_DataPacket_PacketID_CODE_PAIR_CONFIRM
+#define _toothpaste_DataPacket_PacketID_ARRAYSIZE ((toothpaste_DataPacket_PacketID)(toothpaste_DataPacket_PacketID_CODE_PAIR_CONFIRM+1))
 
 #define _toothpaste_EncryptedData_PacketType_MIN toothpaste_EncryptedData_PacketType_KEYBOARD_STRING
 #define _toothpaste_EncryptedData_PacketType_MAX toothpaste_EncryptedData_PacketType_SETTINGS
@@ -207,6 +239,14 @@ extern "C" {
 #define _toothpaste_ResponsePacket_ResponseType_MIN toothpaste_ResponsePacket_ResponseType_KEEPALIVE
 #define _toothpaste_ResponsePacket_ResponseType_MAX toothpaste_ResponsePacket_ResponseType_SETTINGS
 #define _toothpaste_ResponsePacket_ResponseType_ARRAYSIZE ((toothpaste_ResponsePacket_ResponseType)(toothpaste_ResponsePacket_ResponseType_SETTINGS+1))
+
+#define _toothpaste_ResponsePacket_CodePairError_MIN toothpaste_ResponsePacket_CodePairError_CP_NONE
+#define _toothpaste_ResponsePacket_CodePairError_MAX toothpaste_ResponsePacket_CodePairError_CP_INTERNAL
+#define _toothpaste_ResponsePacket_CodePairError_ARRAYSIZE ((toothpaste_ResponsePacket_CodePairError)(toothpaste_ResponsePacket_CodePairError_CP_INTERNAL+1))
+
+#define _toothpaste_DeviceInfo_PairingMode_MIN toothpaste_DeviceInfo_PairingMode_SECURE
+#define _toothpaste_DeviceInfo_PairingMode_MAX toothpaste_DeviceInfo_PairingMode_UNSECURED
+#define _toothpaste_DeviceInfo_PairingMode_ARRAYSIZE ((toothpaste_DeviceInfo_PairingMode)(toothpaste_DeviceInfo_PairingMode_UNSECURED+1))
 
 #define _toothpaste_SettingDescriptor_Type_MIN toothpaste_SettingDescriptor_Type_BOOL
 #define _toothpaste_SettingDescriptor_Type_MAX toothpaste_SettingDescriptor_Type_ENUM
@@ -221,6 +261,9 @@ extern "C" {
 #define toothpaste_EncryptedData_packetType_ENUMTYPE toothpaste_EncryptedData_PacketType
 
 #define toothpaste_ResponsePacket_responseType_ENUMTYPE toothpaste_ResponsePacket_ResponseType
+#define toothpaste_ResponsePacket_codePairError_ENUMTYPE toothpaste_ResponsePacket_CodePairError
+
+#define toothpaste_DeviceInfo_pairingMode_ENUMTYPE toothpaste_DeviceInfo_PairingMode
 
 
 
@@ -240,7 +283,8 @@ extern "C" {
 /* Initializer values for message structs */
 #define toothpaste_DataPacket_init_default       {_toothpaste_DataPacket_PacketID_MIN, 0, 0, 0, {0, {0}}, 0, {0, {0}}, {0, {0}}}
 #define toothpaste_EncryptedData_init_default    {_toothpaste_EncryptedData_PacketType_MIN, 0, {toothpaste_KeyboardPacket_init_default}}
-#define toothpaste_ResponsePacket_init_default   {_toothpaste_ResponsePacket_ResponseType_MIN, {0, {0}}, "", {0, {0}}}
+#define toothpaste_ResponsePacket_init_default   {_toothpaste_ResponsePacket_ResponseType_MIN, {0, {0}}, "", _toothpaste_ResponsePacket_CodePairError_MIN, {0, {0}}}
+#define toothpaste_DeviceInfo_init_default       {"", _toothpaste_DeviceInfo_PairingMode_MIN}
 #define toothpaste_SettingsRequest_init_default  {0, {0}}
 #define toothpaste_SettingValue_init_default     {0, 0}
 #define toothpaste_SettingDescriptor_init_default {0, _toothpaste_SettingDescriptor_Type_MIN, "", "", "", "", 0, 0, 0, 0, {"", "", "", "", "", ""}, 0, 0, 0}
@@ -255,7 +299,8 @@ extern "C" {
 #define toothpaste_VerifyPacket_init_default     {{0, {0}}}
 #define toothpaste_DataPacket_init_zero          {_toothpaste_DataPacket_PacketID_MIN, 0, 0, 0, {0, {0}}, 0, {0, {0}}, {0, {0}}}
 #define toothpaste_EncryptedData_init_zero       {_toothpaste_EncryptedData_PacketType_MIN, 0, {toothpaste_KeyboardPacket_init_zero}}
-#define toothpaste_ResponsePacket_init_zero      {_toothpaste_ResponsePacket_ResponseType_MIN, {0, {0}}, "", {0, {0}}}
+#define toothpaste_ResponsePacket_init_zero      {_toothpaste_ResponsePacket_ResponseType_MIN, {0, {0}}, "", _toothpaste_ResponsePacket_CodePairError_MIN, {0, {0}}}
+#define toothpaste_DeviceInfo_init_zero          {"", _toothpaste_DeviceInfo_PairingMode_MIN}
 #define toothpaste_SettingsRequest_init_zero     {0, {0}}
 #define toothpaste_SettingValue_init_zero        {0, 0}
 #define toothpaste_SettingDescriptor_init_zero   {0, _toothpaste_SettingDescriptor_Type_MIN, "", "", "", "", 0, 0, 0, 0, {"", "", "", "", "", ""}, 0, 0, 0}
@@ -281,7 +326,10 @@ extern "C" {
 #define toothpaste_ResponsePacket_responseType_tag 1
 #define toothpaste_ResponsePacket_challengeData_tag 2
 #define toothpaste_ResponsePacket_firmwareVersion_tag 3
+#define toothpaste_ResponsePacket_codePairError_tag 4
 #define toothpaste_ResponsePacket_encryptedPayload_tag 5
+#define toothpaste_DeviceInfo_firmwareVersion_tag 1
+#define toothpaste_DeviceInfo_pairingMode_tag    2
 #define toothpaste_SettingValue_id_tag           1
 #define toothpaste_SettingValue_value_tag        2
 #define toothpaste_SettingsRequest_getIndex_tag  1
@@ -368,9 +416,16 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,settingsRequest,packetData.settin
 X(a, STATIC,   SINGULAR, UENUM,    responseType,      1) \
 X(a, STATIC,   SINGULAR, BYTES,    challengeData,     2) \
 X(a, STATIC,   SINGULAR, STRING,   firmwareVersion,   3) \
+X(a, STATIC,   SINGULAR, UENUM,    codePairError,     4) \
 X(a, STATIC,   SINGULAR, BYTES,    encryptedPayload,   5)
 #define toothpaste_ResponsePacket_CALLBACK NULL
 #define toothpaste_ResponsePacket_DEFAULT NULL
+
+#define toothpaste_DeviceInfo_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, STRING,   firmwareVersion,   1) \
+X(a, STATIC,   SINGULAR, UENUM,    pairingMode,       2)
+#define toothpaste_DeviceInfo_CALLBACK NULL
+#define toothpaste_DeviceInfo_DEFAULT NULL
 
 #define toothpaste_SettingsRequest_FIELDLIST(X, a) \
 X(a, STATIC,   ONEOF,    UINT32,   (request,getIndex,request.getIndex),   1) \
@@ -465,6 +520,7 @@ X(a, STATIC,   SINGULAR, BYTES,    nonce,             1)
 extern const pb_msgdesc_t toothpaste_DataPacket_msg;
 extern const pb_msgdesc_t toothpaste_EncryptedData_msg;
 extern const pb_msgdesc_t toothpaste_ResponsePacket_msg;
+extern const pb_msgdesc_t toothpaste_DeviceInfo_msg;
 extern const pb_msgdesc_t toothpaste_SettingsRequest_msg;
 extern const pb_msgdesc_t toothpaste_SettingValue_msg;
 extern const pb_msgdesc_t toothpaste_SettingDescriptor_msg;
@@ -482,6 +538,7 @@ extern const pb_msgdesc_t toothpaste_VerifyPacket_msg;
 #define toothpaste_DataPacket_fields &toothpaste_DataPacket_msg
 #define toothpaste_EncryptedData_fields &toothpaste_EncryptedData_msg
 #define toothpaste_ResponsePacket_fields &toothpaste_ResponsePacket_msg
+#define toothpaste_DeviceInfo_fields &toothpaste_DeviceInfo_msg
 #define toothpaste_SettingsRequest_fields &toothpaste_SettingsRequest_msg
 #define toothpaste_SettingValue_fields &toothpaste_SettingValue_msg
 #define toothpaste_SettingDescriptor_fields &toothpaste_SettingDescriptor_msg
@@ -499,6 +556,7 @@ extern const pb_msgdesc_t toothpaste_VerifyPacket_msg;
 #define TOOTHPASTE_TOOTHPACKET_PB_H_MAX_SIZE     toothpaste_EncryptedData_size
 #define toothpaste_ConsumerControlPacket_size    66
 #define toothpaste_DataPacket_size               257
+#define toothpaste_DeviceInfo_size               53
 #define toothpaste_EncryptedData_size            524
 #define toothpaste_Frame_size                    22
 #define toothpaste_KeyboardPacket_size           198
@@ -506,7 +564,7 @@ extern const pb_msgdesc_t toothpaste_VerifyPacket_msg;
 #define toothpaste_MouseJigglePacket_size        2
 #define toothpaste_MousePacket_size              519
 #define toothpaste_RenamePacket_size             198
-#define toothpaste_ResponsePacket_size           409
+#define toothpaste_ResponsePacket_size           411
 #define toothpaste_SettingDescriptor_size        298
 #define toothpaste_SettingValue_size             17
 #define toothpaste_SettingsRequest_size          19

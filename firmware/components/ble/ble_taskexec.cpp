@@ -125,7 +125,8 @@ void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session)
 }
 
 // Send a protobuf ResponsePacket to the client via BLE notify
-void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen)
+void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen,
+                          toothpaste_ResponsePacket_CodePairError codePairError)
 {
   uint8_t buffer[256];
   pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
@@ -134,6 +135,7 @@ void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, c
   strncpy(responsePacket.firmwareVersion, FIRMWARE_VERSION, sizeof(responsePacket.firmwareVersion) - 1);
   responsePacket.firmwareVersion[sizeof(responsePacket.firmwareVersion) - 1] = '\0';
   responsePacket.responseType = responseType;
+  responsePacket.codePairError = codePairError;
 
   if (challengeData != nullptr && challengeDataLen > 0) {
     size_t copyLen = (challengeDataLen < sizeof(responsePacket.challengeData.bytes))
@@ -198,7 +200,8 @@ void packetTask(void* params)
         decryptSendString(&toothPacket, session);
       }
       else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_AUTH_PACKET) {
-        bool pairing = (stateManager->getState() == PAIRING);
+        // Secure pairing only while the typed key is still a secret (see revokeSecurePairingKey)
+        bool pairing = (stateManager->getState() == PAIRING) && session->securePairingAvailable();
         ESP_LOGD(TAG, "AUTH  raw=%uB  mode=%s", pkt.len, pairing ? "PAIRING" : "RECONNECT");
         if (pairing) {
           generateSharedSecret(&toothPacket, session);
@@ -206,6 +209,18 @@ void packetTask(void* params)
         else {
           authenticateClient(&toothPacket, session);
         }
+      }
+      else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_CODE_PAIR_START) {
+        ESP_LOGD(TAG, "CODE_PAIR_START  raw=%uB", pkt.len);
+        codePairStart(&toothPacket, session);
+      }
+      else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_CODE_PAIR_SHARE) {
+        ESP_LOGD(TAG, "CODE_PAIR_SHARE  raw=%uB", pkt.len);
+        codePairShare(&toothPacket, session);
+      }
+      else if (toothPacket.packetID == toothpaste_DataPacket_PacketID_CODE_PAIR_CONFIRM) {
+        ESP_LOGD(TAG, "CODE_PAIR_CONFIRM  raw=%uB", pkt.len);
+        codePairConfirm(&toothPacket, session);
       }
 
       ESP_LOGD(TAG, "Task cycle: %lld us", esp_timer_get_time() - t0);

@@ -16,6 +16,7 @@
 #define TX_TO_TOOTHPASTE_CHARACTERISTIC "6856e119-2c7b-455a-bf42-cf7ddd2c5907"
 #define RESPONSE_CHARACTERISTIC     "6856e119-2c7b-455a-bf42-cf7ddd2c5908"
 #define MAC_CHARACTERISTIC_UUID     "19b10002-e8f2-537e-4f6c-d104768a1214"
+#define DEVICE_INFO_CHARACTERISTIC_UUID "19b10003-e8f2-537e-4f6c-d104768a1214" // DeviceInfo protobuf, read-only
 
 // Max serialized DataPacket: IV(14) + encryptedData(231) + authTag(22) + scalars(~11) ≈ 278 bytes
 #define BLE_MAX_RAW_PACKET 320
@@ -37,6 +38,7 @@ extern QueueHandle_t      packetQueue;
 extern char               clientPubKey[70];
 extern size_t             clientPubKeyLen;
 extern bool               decryptFailedNotified; // DECRYPT_FAILED notify throttle: one per connection
+extern volatile uint32_t  bleConnectionGeneration; // bumped on every connect/disconnect; stales per-connection state
 
 enum NotificationType : uint8_t {
     KEEPALIVE,
@@ -72,6 +74,17 @@ void bleSetup(SecureSession* session);
 void packetTask(void* params);
 void generateSharedSecret(toothpaste_DataPacket* packet, SecureSession* session);
 void authenticateClient(toothpaste_DataPacket* packet, SecureSession* session);
+bool completePairing(const uint8_t* peerKey, size_t peerKeyLen, const char* peerKeyLabel, SecureSession* session);
+
+// Refresh the DeviceInfo value (firmware version, pairing mode) clients read after connecting
+void updateDeviceInfo();
+
+// Code pairing (CPace), see ble_codepair.cpp; only in unsecured mode
+bool unsecuredModeEnabled();
+void codePairStart(toothpaste_DataPacket* packet, SecureSession* session);
+void codePairShare(toothpaste_DataPacket* packet, SecureSession* session);
+void codePairConfirm(toothpaste_DataPacket* packet, SecureSession* session);
+void notifyCodePairFailed(toothpaste_ResponsePacket_CodePairError reason);
 void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session);
 // Notify a response whose payload is already encrypted (iv || ciphertext || tag)
 void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* payload, size_t payloadLen);
@@ -79,6 +92,7 @@ void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType
 // Settings requests from the paired client, see ble_settings.cpp
 void handleSettingsRequest(const toothpaste_SettingsRequest& request, SecureSession* session);
 
-void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen);
+void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen,
+                          toothpaste_ResponsePacket_CodePairError codePairError = toothpaste_ResponsePacket_CodePairError_CP_NONE);
 
 #endif // BLE_H

@@ -5,11 +5,24 @@
 #include "settings_registry.h"
 
 #include "settings.h"
+#include "ble.h"
 #include "espHID.h"
 #include "NeoPixelRMT.h"
 
+#ifdef CONFIG_TOOTHPASTE_UNSECURED_MODE
+#define UNSECURED_MODE_DEFAULT 1
+#else
+#define UNSECURED_MODE_DEFAULT 0
+#endif
+
 // USB polling interval per option of SETTING_USB_POLL_RATE (ms)
 static const uint8_t USB_POLL_INTERVALS_MS[] = {1, 2, 4, 8};
+
+// Clients read the pairing mode from DeviceInfo, so keep it current
+static void applyUnsecuredMode(int32_t)
+{
+    updateDeviceInfo();
+}
 
 static void applyLedBrightness(int32_t value)
 {
@@ -22,6 +35,20 @@ static void applyUsbPollRate(int32_t value)
 }
 
 static const SettingDef SETTINGS[] = {
+    {
+        .id = SETTING_UNSECURED_MODE,
+        .key = "unsecured",
+        .label = "Unsecured mode",
+        .description = "Pair by typing a one-time code the device types, no button hold",
+        .group = "Security",
+        .unit = "",
+        .type = SettingType::BOOL,
+        .min = 0, .max = 1, .step = 1,
+        .options = {},
+        .defaultValue = UNSECURED_MODE_DEFAULT,
+        .flags = 0,
+        .apply = applyUnsecuredMode,
+    },
     {
         .id = SETTING_LED_BRIGHTNESS,
         .key = "led_bright",

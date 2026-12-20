@@ -31,10 +31,17 @@ void generateSharedSecret(toothpaste_DataPacket* packet, SecureSession* session)
   }
   ESP_LOGD(TAG, "Base64 decoded, peer public key, length: %d", peerKeyLen);
 
-  if (!session->computeSharedSecret(peerKeyArray, peerKeyLen, base64Input)) {
+  completePairing(peerKeyArray, peerKeyLen, base64Input, session);
+}
+
+bool completePairing(const uint8_t* peerKey, size_t peerKeyLen, const char* peerKeyLabel, SecureSession* session)
+{
+  bool ok = (session->computeSharedSecret(peerKey, peerKeyLen, peerKeyLabel) == 0);
+  if (ok) {
     ESP_LOGI(TAG, "Shared secret computed, AES key derived");
-    memcpy(clientPubKey, base64Input, copyLen + 1);
-    clientPubKeyLen = copyLen;
+    clientPubKeyLen = strnlen(peerKeyLabel, sizeof(clientPubKey) - 1);
+    memcpy(clientPubKey, peerKeyLabel, clientPubKeyLen);
+    clientPubKey[clientPubKeyLen] = '\0';
     notifyResponsePacket(toothpaste_ResponsePacket_ResponseType_CHALLENGE, session->sessionSalt, sizeof(session->sessionSalt));
   }
   else {
@@ -42,8 +49,10 @@ void generateSharedSecret(toothpaste_DataPacket* packet, SecureSession* session)
     stateManager->setState(ERROR);
   }
 
+  session->revokeSecurePairingKey(); // pairing mode ends either way
   stateManager->setState(READY);
   ESP_LOGI(TAG, "Pairing mode disabled");
+  return ok;
 }
 
 // Check whether a reconnecting client is enrolled; compute the session key if so

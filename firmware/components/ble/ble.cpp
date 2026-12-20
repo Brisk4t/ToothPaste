@@ -1,4 +1,5 @@
 #include "ble.h"
+#include "pb_encode.h"
 #include "NeoPixelRMT.h"
 #include "StateManager.h"
 #include "esp_log.h"
@@ -8,6 +9,7 @@ BLEServer*         bluServer              = NULL;
 BLECharacteristic* inputCharacteristic    = NULL;
 BLECharacteristic* responseCharacteristic = NULL;
 BLECharacteristic* macCharacteristic      = NULL;
+BLECharacteristic* deviceInfoCharacteristic = NULL;
 
 QueueHandle_t packetQueue  = xQueueCreate(20, sizeof(RawPacket));
 bool          manualDisconnect = false;
@@ -34,8 +36,12 @@ static void createPacketTask(SecureSession* sec) {
 }
 
 // Handle Connect
+volatile uint32_t bleConnectionGeneration = 0;
+
 void DeviceServerCallbacks::onConnect(BLEServer* bluServer)
 {
+  bleConnectionGeneration++; // any code pairing from an earlier connection is now stale
+  updateDeviceInfo();        // the client reads it next to pick its pairing screen
   int connectedCount = bluServer->getConnectedCount();
 
   if (connectedCount == 0) {
@@ -57,6 +63,7 @@ void DeviceServerCallbacks::onConnect(BLEServer* bluServer)
 // Handle Disconnect
 void DeviceServerCallbacks::onDisconnect(BLEServer* bluServer)
 {
+  bleConnectionGeneration++;
   // getConnectedCount() hasn't decremented yet when this fires, so still shows 1 at true disconnect
   if (bluServer->getConnectedCount() <= 1) {
     decryptFailedNotified = false; // re-arm the per-connection DECRYPT_FAILED throttle
@@ -73,6 +80,9 @@ void DeviceServerCallbacks::onDisconnect(BLEServer* bluServer)
 // Callback constructor for BLE Input Characteristic events
 InputCharacteristicCallbacks::InputCharacteristicCallbacks(SecureSession* session) : session(session) {}
 
+// Smallest write worth decoding: a DataPacket with its packetID and a payload field
+static constexpr size_t MIN_PACKET_LEN = 4;
+
 // Receive an incoming BLE write, validate length, and push raw bytes onto the packet queue
 void InputCharacteristicCallbacks::onWrite(BLECharacteristic* inputCharacteristic)
 {
@@ -82,7 +92,9 @@ void InputCharacteristicCallbacks::onWrite(BLECharacteristic* inputCharacteristi
 
   if (bleLen == 0 || session == nullptr) return;
 
-  if (bleLen < SecureSession::IV_SIZE + SecureSession::TAG_SIZE + SecureSession::HEADER_SIZE) {
+  // Unencrypted code-pairing packets can be as short as ~26 bytes; encrypted ones
+  // that are too short fail GCM authentication in decrypt()
+  if (bleLen < MIN_PACKET_LEN) {
     ESP_LOGW(TAG, "Characteristic too short! Received length: %d", bleLen);
     stateManager->setState(DROP);
     return;
@@ -100,6 +112,28 @@ void InputCharacteristicCallbacks::onWrite(BLECharacteristic* inputCharacteristi
     ESP_LOGW(TAG, "Packet queue full, dropping packet");
     stateManager->setState(DROP);
   }
+}
+
+// Encode the current DeviceInfo into its characteristic
+void updateDeviceInfo()
+{
+  if (deviceInfoCharacteristic == nullptr) {
+    return;
+  }
+
+  toothpaste_DeviceInfo info = toothpaste_DeviceInfo_init_default;
+  strncpy(info.firmwareVersion, FIRMWARE_VERSION, sizeof(info.firmwareVersion) - 1);
+  info.pairingMode = unsecuredModeEnabled()
+    ? toothpaste_DeviceInfo_PairingMode_UNSECURED
+    : toothpaste_DeviceInfo_PairingMode_SECURE;
+
+  uint8_t buffer[toothpaste_DeviceInfo_size];
+  pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
+  if (!pb_encode(&stream, toothpaste_DeviceInfo_fields, &info)) {
+    ESP_LOGE(TAG, "Encoding DeviceInfo failed: %s", PB_GET_ERROR(&stream));
+    return;
+  }
+  deviceInfoCharacteristic->setValue(buffer, stream.bytes_written);
 }
 
 // Initialise BLE server, characteristics, and advertising
@@ -142,6 +176,11 @@ void bleSetup(SecureSession* session)
     initialValue[i] = (mac >> (8 * (5 - i))) & 0xFF;
   }
   macCharacteristic->setValue(initialValue, 6);
+
+  deviceInfoCharacteristic = pService->createCharacteristic(
+    DEVICE_INFO_CHARACTERISTIC_UUID,
+    BLECharacteristic::PROPERTY_READ);
+  updateDeviceInfo();
 
   pService->start();
 

@@ -11,6 +11,7 @@
 
 // Stable setting ids: part of the BLE protocol, never reuse or renumber
 enum SettingId : uint32_t {
+    SETTING_UNSECURED_MODE    = 1,
     SETTING_LED_BRIGHTNESS    = 2,
     SETTING_USB_POLL_RATE     = 3,
     SETTING_MOUSE_SENSITIVITY = 4,

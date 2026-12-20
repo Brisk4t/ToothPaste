@@ -4,6 +4,7 @@
 #include <psa/crypto.h>
 #include <mbedtls/md.h>      // Hash-only API (MD5 peer label); public in Mbed TLS 3.6 and 4.x
 #include <mbedtls/base64.h>
+#include <esp_timer.h>
 
 #ifndef USE_SOFTWARE_CRYPTO
 #include "cryptoauthlib.h"
@@ -45,6 +46,19 @@ public:
 
     // Trigger pairing: generate keypair, encode, set device state, and schedule HID transmission
     void enterPairingMode();
+
+    // True while the key typed out by enterPairingMode() may still be used for secure pairing (AUTH)
+    bool securePairingAvailable() const { return securePairingKeyValid; }
+
+    // Stop the secure pairing key from being typed or accepted. Code pairing calls this
+    // because it sends the device public key over BLE, so that key is no longer a secret.
+    void revokeSecurePairingKey();
+
+    // Drop the keypair made for a pairing that didn't finish: frees the reserved slot
+    void abandonPairingKey();
+
+    // Bumped by every generateKeypair(); lets a pairing notice its keypair was replaced
+    uint32_t keypairGeneration() const { return keypairGeneration_; }
 
     // Compute shared secret given peer public key bytes
     int computeSharedSecret(const uint8_t peerPublicKey[PUBKEY_SIZE], size_t peerPubLen, const char* base64pubKey);
@@ -99,6 +113,11 @@ private:
 
 
     SlotManager slotManager_;
+
+    // Secure pairing: the typed key is usable until code pairing reveals a key over BLE
+    bool securePairingKeyValid = false;
+    uint32_t keypairGeneration_ = 0;
+    esp_timer_handle_t pubKeyTimer = nullptr; // one-shot timer that types the key after 5 s
 
     // Internal helper functions
 
