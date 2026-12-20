@@ -8,7 +8,7 @@ file(GLOB_RECURSE component_sources
 idf_component_register(
     SRCS ${component_sources}
     INCLUDE_DIRS "${CMAKE_CURRENT_LIST_DIR}"
-    REQUIRES arduino-esp32
+    REQUIRES esp_driver_rmt esp_driver_gpio esp_timer
 )
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE

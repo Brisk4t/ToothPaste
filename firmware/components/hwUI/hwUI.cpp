@@ -2,10 +2,19 @@
 #define HWUI_H
 #include "hwUI.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "driver/gpio.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 static const char* TAG = "HWUI";
+
+// Button levels (pulled up, so pressed reads low)
+static constexpr int HIGH = 1;
+static constexpr int LOW  = 0;
+
+// Milliseconds since boot, as Arduino's millis() did
+static inline unsigned long millis() { return (unsigned long)(esp_timer_get_time() / 1000); }
 
 
 // Button handling code for one-button interface
@@ -18,16 +27,16 @@ static int DCgap = 280;            // max ms between clicks for a double click e
 static int holdTime = 10000;       // ms hold period: how long to wait for press+hold event
 
 // Button variables
-static boolean buttonVal = HIGH;   // value read from button
-static boolean buttonLast = HIGH;  // buffered value of the button's previous state
-static boolean DCwaiting = false;  // whether we're waiting for a double click (down)
-static boolean DConUp = false;     // whether to register a double click on next release, or whether to wait and click
-static boolean singleOK = true;    // whether it's OK to do a single click
+static bool buttonVal = HIGH;   // value read from button
+static bool buttonLast = HIGH;  // buffered value of the button's previous state
+static bool DCwaiting = false;  // whether we're waiting for a double click (down)
+static bool DConUp = false;     // whether to register a double click on next release, or whether to wait and click
+static bool singleOK = true;    // whether it's OK to do a single click
 static long downTime = -1;         // time the button was pressed down
 static long upTime = -1;           // time the button was released
-static boolean ignoreUp = false;   // whether to ignore the button release because the click+hold was triggered
-static boolean waitForUp = false;       // when held, whether to wait for the up event
-static boolean holdEventPast = false;   // whether or not the hold event happened already
+static bool ignoreUp = false;   // whether to ignore the button release because the click+hold was triggered
+static bool waitForUp = false;       // when held, whether to wait for the up event
+static bool holdEventPast = false;   // whether or not the hold event happened already
 
 // Registered callbacks indexed by ButtonEvent enum value
 static constexpr int NUM_EVENTS = 3;
@@ -40,7 +49,7 @@ void registerButtonCallback(ButtonEvent event, ButtonCallback cb) {
 // Polls the button state machine; returns event id (1=single, 2=hold, 3=double-click) or 0
 static int pollButton() {
     int event = 0;
-    buttonVal = digitalRead(buttonPin);
+    buttonVal = gpio_get_level((gpio_num_t)buttonPin);
 
     // Button pressed
     if (buttonVal == LOW && buttonLast == HIGH && (millis() - upTime) > debounce){ // If the button was pressed and the last state was released{
@@ -106,7 +115,14 @@ void hwUIBegin() {
 }
 
 void hwUITask(void* arg) {
-    pinMode(buttonPin, INPUT_PULLUP); // Set button pin as input with pull-up resistor
+    // Set button pin as input with pull-up resistor
+    gpio_config_t cfg = {};
+    cfg.pin_bit_mask = 1ULL << buttonPin;
+    cfg.mode = GPIO_MODE_INPUT;
+    cfg.pull_up_en = GPIO_PULLUP_ENABLE;
+    cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    cfg.intr_type = GPIO_INTR_DISABLE;
+    gpio_config(&cfg);
     while (true) {
         int event = pollButton();
         if (event > 0) {

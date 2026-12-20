@@ -210,7 +210,7 @@ static void rejectCandidates()
 // Advertise when nobody is connected, or with takeover on while a slot is free
 void bleUpdateAdvertising()
 {
-  if (bluServer == nullptr) {
+  if (!bleReady) {
     return; // BLE not started yet (settings are applied at boot, before bleSetup)
   }
 
@@ -224,18 +224,17 @@ void bleUpdateAdvertising()
   portEXIT_CRITICAL(&connMux);
 
   bool advertise = (count == 0) || (takeoverEnabled() && count < MAX_CONNS);
-  BLEAdvertising* adv = BLEDevice::getAdvertising();
-  if (advertise && !adv->isAdvertising()) {
-    BLEDevice::startAdvertising();
+  if (advertise) {
+    bleStartAdvertising(); // no-op if already advertising
   }
-  else if (!advertise && adv->isAdvertising()) {
-    BLEDevice::stopAdvertising();
+  else {
+    bleStopAdvertising();
   }
 }
 
 void applyAllowTakeover(int32_t enabled)
 {
-  if (bluServer == nullptr) {
+  if (!bleReady) {
     return;
   }
   if (!enabled) {
@@ -294,16 +293,16 @@ void connTrackerInit()
 
 void sendResponseNotification(uint16_t conn, const uint8_t* data, size_t len)
 {
-  if (conn == BLE_HS_CONN_HANDLE_NONE || responseCharacteristic == nullptr) {
+  if (conn == BLE_HS_CONN_HANDLE_NONE || !bleReady) {
     return;
   }
-  // Notify only this connection; BLECharacteristic::notify() would reach every client
+  // Notify only this connection
   os_mbuf* om = ble_hs_mbuf_from_flat(data, len);
   if (om == nullptr) {
     ESP_LOGE(TAG, "No buffer for notification to %u", conn);
     return;
   }
-  int rc = ble_gatts_notify_custom(conn, responseCharacteristic->getHandle(), om); // consumes om
+  int rc = ble_gatts_notify_custom(conn, responseCharHandle, om); // consumes om
   if (rc != 0) {
     ESP_LOGW(TAG, "Notification to %u failed: %d", conn, rc);
   }

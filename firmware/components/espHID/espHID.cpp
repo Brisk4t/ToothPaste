@@ -1,5 +1,6 @@
 #include <espHID.h>
 #include "esp_log.h"
+#include "esp_timer.h"
 #include <algorithm>
 
 #include "tinyusb.h"
@@ -12,11 +13,6 @@
 
 
 
-// Needed to enable CDC if defined
-#if ARDUINO_USB_CDC_ON_BOOT
-    #include <USBCDC.h>
-    USBCDC USBSerial; 
-#endif
 
 // RTOS Queue for HID reports
 #define MAX_QUEUE_STRING_LEN 256
@@ -58,7 +54,7 @@ size_t sendStringSlow(const char *str, int delayms) {
   for (size_t i = 0; str[i] != '\0'; i++) {
     char ch = str[i];
 
-    keyboard0.print(ch);  // Send single character
+    keyboard0.write((uint8_t)ch);  // Send single character
     //keyboard1.print(ch);  // Send single character
 
     vTaskDelay(pdMS_TO_TICKS(delayms)); // Delay between characters

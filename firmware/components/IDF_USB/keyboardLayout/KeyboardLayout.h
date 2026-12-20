@@ -59,7 +59,12 @@
   the layout arrays.
 */
 
-#include <Arduino.h>
+#include <stdint.h>
+
+// Arduino AVR keyword for flash-resident data; meaningless on ESP32
+#ifndef PROGMEM
+#define PROGMEM
+#endif
 
 // Modifier keys for _asciimap[] table (not to be used directly)
 #define SHIFT           0x80

@@ -1,14 +1,39 @@
 #include <NeoPixelRMT.h>
+#include "esp_log.h"
+#include "esp_timer.h"
+
+static const char* TAG = "LED";
+
+// RMT tick: 10 MHz, so symbol durations below are in 100 ns units
+static constexpr uint32_t RMT_RESOLUTION_HZ = 10 * 1000 * 1000;
+
+// Milliseconds since boot, as Arduino's millis() did
+static inline unsigned long millis() { return (unsigned long)(esp_timer_get_time() / 1000); }
 
 NeoPixelRMT led(RGB_LED_PIN); // Create a NeoPixelRMT instance with the default pin
 NeoPixelRMT::NeoPixelRMT(gpio_num_t pin) : dataPin(pin) {}
 
 // Initialize the RMT RGB led driver for the specified pin
 void NeoPixelRMT::begin() {
-  if (!rmtInit(RGB_LED_PIN, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000)) {
-    Serial.println("init sender failed\n");
+  rmt_tx_channel_config_t chanCfg = {};
+  chanCfg.gpio_num = dataPin;
+  chanCfg.clk_src = RMT_CLK_SRC_DEFAULT;
+  chanCfg.resolution_hz = RMT_RESOLUTION_HZ;
+  chanCfg.mem_block_symbols = 48; // one memory block, enough for a 24-bit frame
+  chanCfg.trans_queue_depth = 4;
+  if (rmt_new_tx_channel(&chanCfg, &channel) != ESP_OK) {
+    ESP_LOGE(TAG, "RMT channel init failed");
     return;
   }
+
+  // The symbols are built by hand, so they're just copied out
+  rmt_copy_encoder_config_t encCfg = {};
+  if (rmt_new_copy_encoder(&encCfg, &encoder) != ESP_OK || rmt_enable(channel) != ESP_OK) {
+    ESP_LOGE(TAG, "RMT encoder init failed");
+    return;
+  }
+
+  lock = xSemaphoreCreateMutex();
   started = true;
 }
 
@@ -51,22 +76,30 @@ void NeoPixelRMT::setColor(const RGB& color) {
 
 // Write LED data to RMT
 void NeoPixelRMT::show() {
-    //if (rmt) {
-          rmtWrite(RGB_LED_PIN, led_data, 24, RMT_WAIT_FOR_EVER);
-    //}
+    if (!started) {
+        return;
+    }
+    rmt_transmit_config_t txCfg = {};
+    rmt_transmit(channel, encoder, led_data, sizeof(led_data), &txCfg);
+    rmt_tx_wait_all_done(channel, -1); // led_data is reused for the next frame
 }
 
 
 // Set the color of the LED using r,g,b values and call show()
 void NeoPixelRMT::set(uint8_t r, uint8_t g, uint8_t b){
+    if (lock != nullptr) {
+        xSemaphoreTake(lock, portMAX_DELAY);
+    }
     setColor(r, g, b);
     show();
+    if (lock != nullptr) {
+        xSemaphoreGive(lock);
+    }
 }
 
 // Set the color of the LED and call show() using RGB struct
 void NeoPixelRMT::set(const RGB& color) {
-    setColor(color.r, color.g, color.b);
-    show();
+    set(color.r, color.g, color.b);
 }
 
 // Start blinking with r,g,b values

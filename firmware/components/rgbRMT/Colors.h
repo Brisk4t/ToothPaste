@@ -1,5 +1,5 @@
 
-#include <Arduino.h>
+#include <stdint.h>
 
 #ifndef COLOR_H
 #define COLOR_H

@@ -1,9 +1,8 @@
 #ifndef BLE_H
 #define BLE_H
-#include <Arduino.h>
-#include <BLEDevice.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "host/ble_hs.h"
 
 #include "esp_log.h"
@@ -35,8 +34,8 @@ struct RawPacket {
 };
 
 // Shared globals — defined in ble.cpp, used across ble_auth.cpp and ble_dispatch.cpp
-extern BLEServer*         bluServer;
-extern BLECharacteristic* responseCharacteristic;
+extern volatile bool      bleReady;           // the NimBLE host has synced and the GATT server is up
+extern uint16_t           responseCharHandle; // value handle of the response characteristic (notifications)
 extern QueueHandle_t      packetQueue;
 extern char               clientPubKey[70];
 extern size_t             clientPubKeyLen;
@@ -60,21 +59,9 @@ struct NotificationPacket {
     AuthStatus authStatus;
 };
 
-class DeviceServerCallbacks : public BLEServerCallbacks {
-public:
-    void onConnect(BLEServer* bluServer, ble_gap_conn_desc* desc) override;
-    void onDisconnect(BLEServer* bluServer, ble_gap_conn_desc* desc) override;
-};
-
-class InputCharacteristicCallbacks : public BLECharacteristicCallbacks {
-public:
-    InputCharacteristicCallbacks(SecureSession* session);
-    void onWrite(BLECharacteristic* inputCharacteristic, ble_gap_conn_desc* desc) override;
-private:
-    SecureSession* session;
-};
-
 void bleSetup(SecureSession* session);
+void bleStartAdvertising();
+void bleStopAdvertising();
 void packetTask(void* params);
 void generateSharedSecret(toothpaste_DataPacket* packet, SecureSession* session);
 void authenticateClient(toothpaste_DataPacket* packet, SecureSession* session);

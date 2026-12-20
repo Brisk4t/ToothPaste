@@ -70,12 +70,3 @@ private:
   static SemaphoreHandle_t tinyusb_hid_device_input_sem;
 };
 
-// Legacy pure-virtual interface retained for USBHIDGamepad and USBHIDVendor which
-// have not yet been migrated to inherit IDFHID directly.
-class IDFHIDDevice {
-public:
-  virtual uint16_t _onGetDescriptor(uint8_t *buffer) { return 0; }
-  virtual uint16_t _onGetFeature(uint8_t report_id, uint8_t *buffer, uint16_t len) { return 0; }
-  virtual void _onSetFeature(uint8_t report_id, const uint8_t *buffer, uint16_t len) {}
-  virtual void _onOutput(uint8_t report_id, const uint8_t *buffer, uint16_t len) {}
-};

@@ -2,6 +2,10 @@
 #define NEOPIXELRMT_H
 
 #include "Colors.h" // Import the RGB struct and Colors namespace
+#include "driver/gpio.h"
+#include "driver/rmt_tx.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 
 
@@ -33,9 +37,11 @@ public:
     void setBrightness(uint8_t percent);
 
 private:
-    //rmt_obj_t* rmt;
-    rmt_data_t led_data[24];
+    rmt_symbol_word_t led_data[24]; // one RMT symbol per bit, GRB order
     gpio_num_t dataPin;
+    rmt_channel_handle_t channel = nullptr;
+    rmt_encoder_handle_t encoder = nullptr;
+    SemaphoreHandle_t lock = nullptr; // the LED is set from several tasks
 
     uint8_t brightness = 100;           // percent
     uint8_t lastR = 0, lastG = 0, lastB = 0; // last color asked for, before scaling

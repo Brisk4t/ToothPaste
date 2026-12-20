@@ -1,4 +1,3 @@
-#include <Arduino.h>
 #include <string>
 #include <esp_log.h>
 #include <psa/crypto.h>
@@ -93,7 +92,7 @@ public:
     bool loadIfEnrolled(const uint8_t* peerPublicKey, size_t peerPubLen, const char* base64pubKey);
 
     // Device name functions 
-    bool getDeviceName(String &deviceName);
+    bool getDeviceName(std::string &deviceName);
     bool setDeviceName(const char* deviceName);
 
     // Derive AES key from stored shared secret on-demand
@@ -108,7 +107,7 @@ private:
 #endif
 
     // Shared secret and session key management
-    String hashKey(const char* longKey);
+    std::string hashKey(const char* longKey);
     bool sharedReady;
     
     // Session AES key - generated once per session from shared secret, used for all packets

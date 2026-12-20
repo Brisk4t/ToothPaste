@@ -1,7 +1,7 @@
 #ifndef STATEMANAGER_H
 #define STATEMANAGER_H
 
-#include <Arduino.h>
+#include <stdint.h>
 #include <vector>
 #include <functional>
 

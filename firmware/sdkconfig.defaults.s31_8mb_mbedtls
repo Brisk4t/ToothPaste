@@ -1,0 +1,26 @@
+# Build variant: ESP32-S31, 8MB flash, software MBEDTLS only (no ATECC hardware ECDSA)
+# The target comes from the build, not this file: build with IDF_TARGET=esp32s31
+# (a preview target in IDF 6.1, so `idf.py --preview set-target esp32s31` locally)
+
+
+# Flash configuration
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHMODE="dio"
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHFREQ="80m"
+
+# ATECC608A I2C pin assignment (board-specific, overrides Kconfig defaults of 21/22)
+CONFIG_ATECC608A_TCUSTOM=y
+CONFIG_ATCA_I2C_SDA_PIN=41
+CONFIG_ATCA_I2C_SCL_PIN=40
+CONFIG_ATCA_I2C_ADDRESS=0xC0
+CONFIG_ATCA_I2C_BAUD_RATE=100000
+
+# Software crypto path (no ATECC hardware ECDSA)
+CONFIG_TOOTHPASTE_SOFTWARE_CRYPTO=y
+
+# IDF 6.1's S31 BLE controller glue includes legacy mbedtls headers (mbedtls/aes.h) that
+# mbedtls 4 no longer exposes, so it doesn't compile with NimBLE's mbedtls crypto; use TinyCrypt
+CONFIG_BT_NIMBLE_CRYPTO_STACK_MBEDTLS=n

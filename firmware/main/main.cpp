@@ -1,8 +1,4 @@
 //Framework libraries
-#include <Arduino.h>
-#include <BLEDevice.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
 #include <nvs_flash.h>
 
 // ClipBoard libraries
@@ -19,13 +15,15 @@ static const char* TAG = "MAIN";
 SecureSession sec; // Global Secure Session
 
 extern "C" void app_main() {
-    ESP_LOGI(TAG, "NVS Activation Status %x\n", nvs_flash_init());
+    // NVS holds pairings, settings and the device name; a full or outdated partition is wiped
+    esp_err_t nvsStatus = nvs_flash_init();
+    if (nvsStatus == ESP_ERR_NVS_NO_FREE_PAGES || nvsStatus == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        nvs_flash_erase();
+        nvsStatus = nvs_flash_init();
+    }
+    ESP_LOGI(TAG, "NVS Activation Status %x", nvsStatus);
 
-    // initArduino() resets log levels back to CONFIG_LOG_DEFAULT_LEVEL internally,
-    // so configure_log_levels() must run after it to take effect for all components.
-    initArduino();
     configure_log_levels();
-    ESP_LOGI(TAG, "Arduino initialized");
 
     // Load saved settings before the hardware that uses them starts
     settingsSetup();

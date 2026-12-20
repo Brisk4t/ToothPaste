@@ -1,4 +1,4 @@
-#include <Preferences.h>
+#include "NvsStore.h"
 #include <nvs_flash.h>
 #include <psa/crypto.h>
 #include <esp_timer.h>
@@ -13,7 +13,7 @@
 static const char* TAG = "SESSION";
 
 psa_key_id_t private_key_id = 0;  // Stores the ECDH private key ID
-Preferences preferences; // Preferences for storing data
+NvsStore preferences; // NVS storage, same layout as the Arduino Preferences it replaced
 
 // Class constructor
 SecureSession::SecureSession() : sharedReady(false), aesKeyReady(false)
@@ -378,7 +378,7 @@ int SecureSession::commitPeerKey(std::string base64Input)
     }
 
     // Hash the base64-encoded public key to create a fixed-length label for slot management
-    String label = hashKey(base64Input.c_str());
+    std::string label = hashKey(base64Input.c_str());
 
     // Finalize the slot reserved during generateKeypair().
     // Falls back to assign() if no reservation is pending.
@@ -616,7 +616,7 @@ int SecureSession::decrypt(toothpaste_DataPacket* packet, uint8_t* decrypted_out
 // Check if a peer is enrolled and, if so, compute the shared secret on-the-fly using ECDH
 bool SecureSession::loadIfEnrolled(const uint8_t* peerPublicKey, size_t peerPubLen, const char* base64pubKey)
 {
-    String label = hashKey(base64pubKey);
+    std::string label = hashKey(base64pubKey);
 
     // Verify enrollment via LRU slot manager (both hardware and software paths)
     uint8_t slot = slotManager_.lookup(label.c_str());
@@ -783,7 +783,7 @@ int SecureSession::hkdf_sha256(const uint8_t* salt, size_t salt_len,
 }
 
 // Hash a public key using MD5
-String SecureSession::hashKey(const char* longKey) {
+std::string SecureSession::hashKey(const char* longKey) {
   const mbedtls_md_info_t* mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_MD5);
   if (!mdInfo) return "";
 
@@ -795,17 +795,14 @@ String SecureSession::hashKey(const char* longKey) {
   for (int i = 0; i < 16; ++i) {
     sprintf(hex + i * 2, "%02x", hash[i]);
   }
-  return String(hex).substring(0, 12); // Use 12-char hash for Preferences key
+  return std::string(hex, 12); // Use 12-char hash for the NVS key
 }
 
 // Get the device name from storage
-bool SecureSession::getDeviceName(String &deviceNameBuffer){
+bool SecureSession::getDeviceName(std::string &deviceNameBuffer){
     preferences.begin("identity", true);
-    bool ret = preferences.isKey("blename"); // Check if the AES key for the given public key exists
-    // If the name string exists return it
-    if(ret){
-        deviceNameBuffer = preferences.getString("blename");
-    }
+    // Read the saved name, if there is one
+    bool ret = preferences.getString("blename", deviceNameBuffer);
 
     preferences.end();
     return ret;

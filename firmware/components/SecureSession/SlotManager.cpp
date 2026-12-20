@@ -1,5 +1,5 @@
 #include "SlotManager.h"
-#include <Preferences.h>
+#include "NvsStore.h"
 #include <string.h>
 #include <esp_log.h>
 
@@ -13,7 +13,7 @@ SlotManager::SlotManager() : counter_(0), pending_idx_(-1) {
 
 // Load slot mapping and LRU counter from NVS
 void SlotManager::load() {
-    Preferences prefs;
+    NvsStore prefs;
     prefs.begin("slotmgr", true);
     counter_ = prefs.getUInt("counter", 0);
     size_t n = prefs.getBytesLength("entries");
@@ -24,7 +24,7 @@ void SlotManager::load() {
 }
 
 void SlotManager::save() {
-    Preferences prefs;
+    NvsStore prefs;
     prefs.begin("slotmgr", false);
     prefs.putUInt("counter", counter_);
     prefs.putBytes("entries", entries_, sizeof(entries_));

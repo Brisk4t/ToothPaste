@@ -21,7 +21,8 @@
 
 #pragma once
 
-#include "Print.h"
+#include <stddef.h>
+#include <stdint.h>
 #include "IDFHID.h"
 
 typedef union {
@@ -128,13 +129,13 @@ extern const uint8_t KeyboardLayout_pt_BR[];
 #define KEY_KP_DOT      0xEB
 
 //  Low level key report: up to 6 keys and shift, ctrl etc at once
-export typedef struct {
+typedef struct {
   uint8_t modifiers;
   uint8_t reserved;
   uint8_t keys[6];
 } KeyReport;
 
-class IDFHIDKeyboard : public IDFHID, public Print {
+class IDFHIDKeyboard : public IDFHID {
 private:
   KeyReport _keyReport;
   KeyReport customReport;
