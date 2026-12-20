@@ -85,6 +85,10 @@ public:
 
     bool isSharedSecretReady() const { return sharedReady; }
 
+    // Forget every paired client: slot mappings, and the stored private keys in software mode.
+    // ATECC keys stay in their slots but nothing points at them; new pairings overwrite them.
+    void forgetAllClients();
+
     // Check if an AUTH packet is known and compute shared secret on-the-fly
     bool loadIfEnrolled(const uint8_t* peerPublicKey, size_t peerPubLen, const char* base64pubKey);
 

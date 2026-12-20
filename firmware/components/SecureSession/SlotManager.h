@@ -38,6 +38,9 @@ public:
 
     void remove(const char* label);
 
+    // Forget every label and any pending reservation. Persists to NVS.
+    void clear();
+
 private:
     struct Entry {
         char label[LABEL_LEN + 1];  // label[0] == '\0' means free

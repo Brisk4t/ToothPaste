@@ -632,6 +632,13 @@ export declare type SettingDescriptor = Message<"toothpaste.SettingDescriptor"> 
    * @generated from field: bool appliedByWeb = 13;
    */
   appliedByWeb: boolean;
+
+  /**
+   * ask the user before changing it (destructive ACTIONs)
+   *
+   * @generated from field: bool confirm = 14;
+   */
+  confirm: boolean;
 };
 
 /**
@@ -662,6 +669,13 @@ export enum SettingDescriptor_Type {
    * @generated from enum value: ENUM = 2;
    */
   ENUM = 2,
+
+  /**
+   * a button: set it to 1 to run it, nothing is stored, it always reads 0
+   *
+   * @generated from enum value: ACTION = 3;
+   */
+  ACTION = 3,
 }
 
 /**

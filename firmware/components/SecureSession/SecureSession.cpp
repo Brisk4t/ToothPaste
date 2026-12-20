@@ -356,6 +356,18 @@ int SecureSession::computeSharedSecret(const uint8_t peerPublicKey[PUBKEY_SIZE *
     return 0;
 }
 
+// Forget every paired client
+void SecureSession::forgetAllClients()
+{
+    slotManager_.clear();
+#ifdef USE_SOFTWARE_CRYPTO
+    preferences.begin("swpkeys", false);
+    preferences.clear();
+    preferences.end();
+#endif
+    ESP_LOGW(TAG, "Forgot all paired clients");
+}
+
 // Store peer key mapping to NVS for persistence across reboots.
 // Software mode also persists the raw private key bytes (keyed by peer public key hash).
 int SecureSession::commitPeerKey(std::string base64Input)

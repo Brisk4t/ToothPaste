@@ -17,6 +17,7 @@ static void describe(const SettingDef* def, toothpaste_SettingDescriptor* out)
         case SettingType::BOOL: out->type = toothpaste_SettingDescriptor_Type_BOOL; break;
         case SettingType::INT:  out->type = toothpaste_SettingDescriptor_Type_INT;  break;
         case SettingType::ENUM: out->type = toothpaste_SettingDescriptor_Type_ENUM; break;
+        case SettingType::ACTION: out->type = toothpaste_SettingDescriptor_Type_ACTION; break;
     }
     strlcpy(out->label, def->label, sizeof(out->label));
     strlcpy(out->description, def->description, sizeof(out->description));
@@ -28,6 +29,7 @@ static void describe(const SettingDef* def, toothpaste_SettingDescriptor* out)
     out->defaultValue = def->defaultValue;
     out->restartRequired = (def->flags & SETTING_RESTART_REQUIRED) != 0;
     out->appliedByWeb = (def->flags & SETTING_APPLIED_BY_WEB) != 0;
+    out->confirm = (def->flags & SETTING_CONFIRM) != 0;
 
     // ENUM option labels
     size_t n = settingsOptionCount(def);

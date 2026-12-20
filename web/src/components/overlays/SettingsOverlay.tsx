@@ -20,6 +20,7 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     const [draft, setDraft] = useState(setting.value);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [confirming, setConfirming] = useState(false); // ACTION waiting for "Are you sure?"
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Follow the device's value (e.g. after a refused change)
@@ -47,7 +48,31 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     };
 
     let control;
-    if (descriptor.type === SettingDescriptor_Type.BOOL) {
+    if (descriptor.type === SettingDescriptor_Type.ACTION) {
+        // A button that runs the action (value 1); destructive ones ask first
+        const run = () => { setConfirming(false); void save(1); };
+        const buttonClass = "normal-case font-header px-3 py-1.5 shrink-0 disabled:opacity-60";
+        control = confirming ? (
+            <div className="flex items-center gap-2 shrink-0">
+                <Typography className="text-orange font-body text-sm">Are you sure?</Typography>
+                <Button onClick={() => setConfirming(false)} className={`bg-ash text-text ${buttonClass}`}>
+                    Cancel
+                </Button>
+                <Button onClick={run} disabled={saving} className={`bg-orange text-text ${buttonClass}`}>
+                    {descriptor.label}
+                </Button>
+            </div>
+        ) : (
+            <Button
+                onClick={() => { if (descriptor.confirm) setConfirming(true); else run(); }}
+                disabled={saving}
+                className={`${descriptor.confirm ? "bg-orange" : "bg-primary"} text-text ${buttonClass}`}
+            >
+                {descriptor.label}
+            </Button>
+        );
+    }
+    else if (descriptor.type === SettingDescriptor_Type.BOOL) {
         const on = draft !== 0;
         control = (
             <button

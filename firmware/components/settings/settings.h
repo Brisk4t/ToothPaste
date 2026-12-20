@@ -16,17 +16,20 @@ enum SettingId : uint32_t {
     SETTING_USB_POLL_RATE     = 3,
     SETTING_MOUSE_SENSITIVITY = 4,
     SETTING_ALLOW_TAKEOVER    = 5,
+    SETTING_FORGET_DEVICES    = 6,
 };
 
 enum class SettingType : uint8_t {
     BOOL, // 0 or 1
     INT,  // min..max in steps of step
     ENUM, // index into options
+    ACTION, // a button: setting it to 1 runs apply(1); never stored, always reads 0
 };
 
 // Flags
 static constexpr uint8_t SETTING_RESTART_REQUIRED = 0x01; // takes effect after a restart
 static constexpr uint8_t SETTING_APPLIED_BY_WEB   = 0x02; // stored here, used by the web app
+static constexpr uint8_t SETTING_CONFIRM          = 0x04; // the web app asks before changing it
 
 static constexpr size_t SETTING_MAX_OPTIONS = 6;
 
