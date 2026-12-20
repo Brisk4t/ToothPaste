@@ -44,7 +44,10 @@ typedef enum _toothpaste_ResponsePacket_ResponseType {
     toothpaste_ResponsePacket_ResponseType_CODE_PAIR_READY = 6, /* code was typed on the host; device nonce (16 bytes) */
     toothpaste_ResponsePacket_ResponseType_CODE_PAIR_RESPONSE = 7, /* Yb (32) || device P-256 public key, compressed (33) || Tb (64) */
     toothpaste_ResponsePacket_ResponseType_CODE_PAIR_FAILED = 8, /* reason in codePairError; the session is over */
-    toothpaste_ResponsePacket_ResponseType_SETTINGS = 9 /* SettingsResponse, encrypted, in encryptedPayload */
+    toothpaste_ResponsePacket_ResponseType_SETTINGS = 9, /* SettingsResponse, encrypted, in encryptedPayload */
+    /* Takeover (the "Allow takeover" setting): */
+    toothpaste_ResponsePacket_ResponseType_TAKEN_OVER = 10, /* another paired device took over; this connection is about to close */
+    toothpaste_ResponsePacket_ResponseType_BUSY = 11 /* connected to another device and only paired devices can take over; closing */
 } toothpaste_ResponsePacket_ResponseType;
 
 /* Why a code pairing attempt was refused or failed */
@@ -237,8 +240,8 @@ extern "C" {
 #define _toothpaste_EncryptedData_PacketType_ARRAYSIZE ((toothpaste_EncryptedData_PacketType)(toothpaste_EncryptedData_PacketType_SETTINGS+1))
 
 #define _toothpaste_ResponsePacket_ResponseType_MIN toothpaste_ResponsePacket_ResponseType_KEEPALIVE
-#define _toothpaste_ResponsePacket_ResponseType_MAX toothpaste_ResponsePacket_ResponseType_SETTINGS
-#define _toothpaste_ResponsePacket_ResponseType_ARRAYSIZE ((toothpaste_ResponsePacket_ResponseType)(toothpaste_ResponsePacket_ResponseType_SETTINGS+1))
+#define _toothpaste_ResponsePacket_ResponseType_MAX toothpaste_ResponsePacket_ResponseType_BUSY
+#define _toothpaste_ResponsePacket_ResponseType_ARRAYSIZE ((toothpaste_ResponsePacket_ResponseType)(toothpaste_ResponsePacket_ResponseType_BUSY+1))
 
 #define _toothpaste_ResponsePacket_CodePairError_MIN toothpaste_ResponsePacket_CodePairError_CP_NONE
 #define _toothpaste_ResponsePacket_CodePairError_MAX toothpaste_ResponsePacket_CodePairError_CP_INTERNAL

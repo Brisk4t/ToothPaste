@@ -63,6 +63,8 @@ export interface BLEContextValue {
     retryVerify: () => void;
     lastSendError: string | null;
     dismissSendError: () => void;
+    connectionNotice: string | null; // why the device closed the connection (takeover)
+    dismissConnectionNotice: () => void;
 }
 
 export const BLEContext = createContext<BLEContextValue | null>(null);
@@ -99,6 +101,7 @@ export function BLEProvider({ children }: { children: ReactNode }) {
     // Send-failure toast is shown at most once per connection
     const sendErrorShownRef = useRef(false);
     const [lastSendError, setLastSendError] = useState<string | null>(null);
+    const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
 
 
     const { loadKeys, createEncryptedPackets } = useContext(ECDHContext)!;
@@ -279,6 +282,7 @@ export function BLEProvider({ children }: { children: ReactNode }) {
 
     // Stable identity: SendErrorToast's auto-dismiss timer depends on this
     const dismissSendError = useCallback(() => setLastSendError(null), []);
+    const dismissConnectionNotice = useCallback(() => setConnectionNotice(null), []);
 
     // Try to load the self public key from storage and send it unencrypted
     const sendAuth = async (device: ClipboardDevice): Promise<void> => {
@@ -353,6 +357,15 @@ export function BLEProvider({ children }: { children: ReactNode }) {
                         clearVerifyTimer();
                         setStatus(ConnectionStatus.ready);
                     }
+                }
+
+                // The device closes the connection right after either of these (Allow takeover setting)
+                else if (responsePacket.responseType === ToothPacketPB.ResponsePacket_ResponseType.TAKEN_OVER) {
+                    setConnectionNotice("Another paired device took over this ToothPaste.");
+                }
+
+                else if (responsePacket.responseType === ToothPacketPB.ResponsePacket_ResponseType.BUSY) {
+                    setConnectionNotice("This ToothPaste is connected to another device. Only devices already paired with it can take over.");
                 }
 
                 else if (responsePacket.responseType === ToothPacketPB.ResponsePacket_ResponseType.DECRYPT_FAILED) {
@@ -552,7 +565,9 @@ export function BLEProvider({ children }: { children: ReactNode }) {
         retryVerify,
         lastSendError,
         dismissSendError,
-    }), [device, server, pktCharacteristic, status, connectToDevice, readyToReceive, sendEncrypted, sendUnencrypted, pairingMode, firmwareVersion, refreshPairingMode, sendCodePair, waitForResponse, retryVerify, lastSendError, dismissSendError]);
+        connectionNotice,
+        dismissConnectionNotice,
+    }), [device, server, pktCharacteristic, status, connectToDevice, readyToReceive, sendEncrypted, sendUnencrypted, pairingMode, firmwareVersion, refreshPairingMode, sendCodePair, waitForResponse, retryVerify, lastSendError, dismissSendError, connectionNotice, dismissConnectionNotice]);
 
     return (
         <BLEContext.Provider value={contextValue}>

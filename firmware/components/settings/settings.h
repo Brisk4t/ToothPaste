@@ -15,6 +15,7 @@ enum SettingId : uint32_t {
     SETTING_LED_BRIGHTNESS    = 2,
     SETTING_USB_POLL_RATE     = 3,
     SETTING_MOUSE_SENSITIVITY = 4,
+    SETTING_ALLOW_TAKEOVER    = 5,
 };
 
 enum class SettingType : uint8_t {

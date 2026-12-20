@@ -200,25 +200,28 @@ function ConnectionBanner({ onChangeOverlay }: ConnectionBannerProps) {
 }
 
 // One-shot toast for the first send failure of a connection (sends are
-// write-without-response, so failures are otherwise invisible)
+// write-without-response, so failures are otherwise invisible), or for why the
+// device closed the connection; the connection notice wins when both are set
 function SendErrorToast() {
-    const { lastSendError, dismissSendError } = useBLEContext()!;
+    const { lastSendError, dismissSendError, connectionNotice, dismissConnectionNotice } = useBLEContext()!;
+    const message = connectionNotice ?? lastSendError;
+    const dismiss = connectionNotice ? dismissConnectionNotice : dismissSendError;
 
     useEffect(() => {
-        if (!lastSendError) return;
-        const timer = setTimeout(dismissSendError, 6000);
+        if (!message) return;
+        const timer = setTimeout(dismiss, 6000);
         return () => clearTimeout(timer);
-    }, [lastSendError, dismissSendError]);
+    }, [message, dismiss]);
 
-    if (!lastSendError) return null;
+    if (!message) return null;
 
     return (
         <div
             className="fixed bottom-4 right-4 z-[10000] bg-ash border border-orange text-text text-sm font-body rounded-md px-4 py-3 shadow-lg cursor-pointer max-w-xs"
-            onClick={dismissSendError}
+            onClick={dismiss}
             role="alert"
         >
-            {lastSendError}
+            {message}
         </div>
     );
 }

@@ -124,9 +124,16 @@ void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session)
   }
 }
 
-// Send a protobuf ResponsePacket to the client via BLE notify
+// Send a protobuf ResponsePacket to the connection whose packet is being handled
 void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen,
                           toothpaste_ResponsePacket_CodePairError codePairError)
+{
+  notifyResponsePacketTo(responseConn, responseType, challengeData, challengeDataLen, codePairError);
+}
+
+// Send a protobuf ResponsePacket to one connection via BLE notify
+void notifyResponsePacketTo(uint16_t conn, toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* challengeData, size_t challengeDataLen,
+                            toothpaste_ResponsePacket_CodePairError codePairError)
 {
   uint8_t buffer[256];
   pb_ostream_t stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
@@ -149,8 +156,7 @@ void notifyResponsePacket(toothpaste_ResponsePacket_ResponseType responseType, c
     return;
   }
 
-  responseCharacteristic->setValue(buffer, stream.bytes_written);
-  responseCharacteristic->notify();
+  sendResponseNotification(conn, buffer, stream.bytes_written);
 }
 
 void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType, const uint8_t* payload, size_t payloadLen)
@@ -173,8 +179,32 @@ void notifyEncryptedResponse(toothpaste_ResponsePacket_ResponseType responseType
     return;
   }
 
-  responseCharacteristic->setValue(buffer, stream.bytes_written);
-  responseCharacteristic->notify();
+  sendResponseNotification(responseConn, buffer, stream.bytes_written);
+}
+
+// A takeover candidate may only send a reconnect AUTH with an enrolled key.
+// Then it becomes the active connection and the old one is told and closed;
+// anything else gets BUSY and the candidate is closed.
+static void handleCandidatePacket(toothpaste_DataPacket* packet, uint16_t conn, SecureSession* session)
+{
+  bool isAuth = (packet->packetID == toothpaste_DataPacket_PacketID_AUTH_PACKET);
+
+  if (!isAuth || !loadEnrolledClient(packet, session)) {
+    ESP_LOGW(TAG, "Candidate %u refused (%s)", conn, isAuth ? "not enrolled" : "not an AUTH packet");
+    notifyResponsePacketTo(conn, toothpaste_ResponsePacket_ResponseType_BUSY, nullptr, 0);
+    connKickSoon(conn);
+    return;
+  }
+
+  uint16_t old = connTakeOver(conn);
+  bleConnectionGeneration++;     // stales any code pairing of the old connection
+  decryptFailedNotified = false; // new connection, re-arm the DECRYPT_FAILED throttle
+  if (old != BLE_HS_CONN_HANDLE_NONE) {
+    notifyResponsePacketTo(old, toothpaste_ResponsePacket_ResponseType_TAKEN_OVER, nullptr, 0);
+  }
+
+  notifyResponsePacketTo(conn, toothpaste_ResponsePacket_ResponseType_CHALLENGE, session->sessionSalt, sizeof(session->sessionSalt));
+  stateManager->setState(READY);
 }
 
 // Persistent RTOS task: receives raw BLE packets, decodes protobuf, routes to auth or data path
@@ -191,6 +221,25 @@ void packetTask(void* params)
       pb_istream_t istream = pb_istream_from_buffer(pkt.data, pkt.len);
       if (!pb_decode(&istream, toothpaste_DataPacket_fields, &toothPacket)) {
         ESP_LOGE(TAG, "Outer decode failed: %s", PB_GET_ERROR(&istream));
+      }
+
+      // A candidate whose active connection has left is simply served
+      ConnRole role = connRole(pkt.conn);
+      if (role == CONN_CANDIDATE && connPromoteIfNoActive(pkt.conn)) {
+        bleConnectionGeneration++;
+        decryptFailedNotified = false;
+        stateManager->setState(UNPAIRED);
+        role = CONN_ACTIVE;
+      }
+
+      responseConn = pkt.conn; // replies go back to the sender
+      if (role == CONN_CANDIDATE) {
+        handleCandidatePacket(&toothPacket, pkt.conn, session);
+        continue;
+      }
+      if (role != CONN_ACTIVE) {
+        ESP_LOGD(TAG, "Dropping packet from connection %u (role %d)", pkt.conn, role);
+        continue;
       }
 
       if (toothPacket.packetID == toothpaste_DataPacket_PacketID_DATA_PACKET) {

@@ -358,6 +358,22 @@ export enum ResponsePacket_ResponseType {
    * @generated from enum value: SETTINGS = 9;
    */
   SETTINGS = 9,
+
+  /**
+   * Takeover (the "Allow takeover" setting):
+   *
+   * another paired device took over; this connection is about to close
+   *
+   * @generated from enum value: TAKEN_OVER = 10;
+   */
+  TAKEN_OVER = 10,
+
+  /**
+   * connected to another device and only paired devices can take over; closing
+   *
+   * @generated from enum value: BUSY = 11;
+   */
+  BUSY = 11,
 }
 
 /**

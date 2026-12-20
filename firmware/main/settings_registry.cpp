@@ -91,6 +91,20 @@ static const SettingDef SETTINGS[] = {
         .flags = SETTING_APPLIED_BY_WEB,
         .apply = nullptr,
     },
+    {
+        .id = SETTING_ALLOW_TAKEOVER,
+        .key = "takeover",
+        .label = "Allow takeover",
+        .description = "Stay visible while connected so another paired device can take over",
+        .group = "Connection",
+        .unit = "",
+        .type = SettingType::BOOL,
+        .min = 0, .max = 1, .step = 1,
+        .options = {},
+        .defaultValue = 0,
+        .flags = 0,
+        .apply = applyAllowTakeover,
+    },
 };
 
 void settingsSetup()
