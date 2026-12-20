@@ -125,7 +125,7 @@ const CONNECTION_STATUS_STEP: TourStep = {
                 </ul>
             </div>
             <br/>
-            <Typography className="text-lg font-body font-extralight">Once connected, <span className="font-semibold">hold this button </span>to rename the connected device.</Typography>
+            <Typography className="text-lg font-body font-extralight">Once connected, you can rename the device in <span className="font-semibold">Settings</span>.</Typography>
 
         </>
     ),

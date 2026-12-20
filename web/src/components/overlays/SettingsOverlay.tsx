@@ -1,10 +1,11 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Typography, Spinner, Button } from "@material-tailwind/react";
-import { ExclamationTriangleIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
-import { BLEContext } from '../../context/BLEContext';
+import { ExclamationTriangleIcon, ArrowPathIcon, PencilIcon } from '@heroicons/react/24/outline';
+import { BLEContext, ConnectionStatus } from '../../context/BLEContext';
 import { useSettings } from '../../context/SettingsContext';
 import type { DeviceSetting } from '../../context/SettingsContext';
 import { SettingDescriptor_Type } from '../../services/packetService/toothpacket/toothpacket_pb.js';
+import { createRenamePacket } from '../../services/packetService/packetFunctions';
 
 interface SettingsOverlayProps {
     onChangeOverlay: (overlay: string | null) => void;
@@ -12,6 +13,91 @@ interface SettingsOverlayProps {
 
 // Wait this long after the last slider movement before saving
 const SLIDER_SAVE_DELAY_MS = 300;
+
+// Longest name that still fits in the BLE advertisement
+const MAX_NAME_LENGTH = 29;
+
+// Device name in the title, with a pencil to rename it. The device saves the
+// name and restarts to advertise it, so the overlay closes soon after.
+function DeviceNameTitle({ canRename }: { canRename: boolean }) {
+    const { device, sendEncrypted } = useContext(BLEContext)!;
+    const [editing, setEditing] = useState(false);
+    const [name, setName] = useState(device?.name ?? "");
+    const [state, setState] = useState<"idle" | "saving" | "restarting">("idle");
+    const [error, setError] = useState<string | null>(null);
+
+    const trimmed = name.trim();
+
+    const startEditing = () => {
+        setName(device?.name ?? "");
+        setError(null);
+        setEditing(true);
+    };
+
+    const save = async () => {
+        // Nothing to send for an empty or unchanged name
+        if (trimmed.length === 0 || trimmed === device?.name) {
+            setEditing(false);
+            return;
+        }
+        setState("saving");
+        setError(null);
+        try {
+            await sendEncrypted(createRenamePacket(trimmed));
+            setState("restarting");
+        } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+            setState("idle");
+        }
+    };
+
+    return (
+        <div className="mb-4 pr-6">
+            <div className="flex items-center gap-2 min-w-0">
+                <Typography variant="h4" className="text-dust font-header normal-case font-semibold shrink-0">Settings - </Typography>
+                {editing ? (
+                    <input
+                        type="text"
+                        value={name}
+                        maxLength={MAX_NAME_LENGTH}
+                        disabled={state !== "idle"}
+                        autoFocus
+                        aria-label="Device name"
+                        onChange={(e) => setName(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter") void save();
+                            if (e.key === "Escape") { e.stopPropagation(); setEditing(false); }
+                        }}
+                        onBlur={() => { if (state === "idle") setEditing(false); }}
+                        className="min-w-0 flex-1 bg-ink text-text text-2xl font-header font-semibold border-b-2 border-primary px-1 focus:outline-none disabled:opacity-60"
+                    />
+                ) : (
+                    <Typography variant="h4" className="text-text font-header normal-case font-semibold truncate">{device?.name ?? ""}</Typography>
+                )}
+                {state === "saving" && <Spinner className="h-5 w-5 shrink-0" />}
+                {!editing && canRename && (
+                    <button
+                        onClick={startEditing}
+                        title="Rename"
+                        aria-label="Rename device"
+                        className="text-dust hover:text-text shrink-0 p-1"
+                    >
+                        <PencilIcon className="h-5 w-5" />
+                    </button>
+                )}
+            </div>
+            {editing && state === "idle" && (
+                <Typography className="text-dust text-xs font-body mt-1">Enter to save, Esc to cancel. The ToothPaste restarts with the new name</Typography>
+            )}
+            {state === "restarting" && (
+                <Typography className="text-dust text-xs font-body mt-1">Saved. The ToothPaste is restarting with its new name</Typography>
+            )}
+            {error && (
+                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
+            )}
+        </div>
+    );
+}
 
 // One setting: a control picked from its type, saved to the device on change
 function SettingRow({ setting }: { setting: DeviceSetting }) {
@@ -123,9 +209,9 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     }
 
     return (
-        <div className="py-3 border-b border-ash last:border-b-0">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="min-w-0">
+        <div className="py-4 border-b border-ash last:border-b-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6">
+                <div className="min-w-0 flex flex-col gap-1">
                     <Typography className="text-text font-header font-semibold flex items-center gap-2">
                         {descriptor.label}
                         {saving && <Spinner className="h-4 w-4" />}
@@ -150,7 +236,7 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
 
 // Settings screen, built from the settings the connected device reports
 const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
-    const { device } = useContext(BLEContext)!;
+    const { device, status } = useContext(BLEContext)!;
     const { settings, loadState, error, reload } = useSettings();
 
     // Close overlay if device disconnects
@@ -176,7 +262,7 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
 
     return (
         <div className="fixed inset-0 bg-ash/60 flex flex-col justify-center items-center z-[9999]" onClick={() => onChangeOverlay(null)}>
-            <div className="bg-ink p-5 rounded-lg w-11/12 max-w-xl max-h-[85vh] flex flex-col shadow-lg relative" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-ink p-6 md:p-8 rounded-lg w-11/12 max-w-3xl max-h-[90vh] flex flex-col shadow-lg relative" onClick={(e) => e.stopPropagation()}>
                 {/* Close Button*/}
                 <button
                     onClick={() => onChangeOverlay(null)}
@@ -185,12 +271,10 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                 ×
                 </button>
 
-                <Typography variant="h4" className="text-text font-header normal-case font-semibold mb-2 pr-6">
-                    <span className="text-dust">Settings - </span>
-                    <span className="text-text">{device?.name ?? ""}</span>
-                </Typography>
+                {/* Renaming works on every firmware, with or without settings */}
+                <DeviceNameTitle canRename={status === ConnectionStatus.ready} />
 
-                <div className="overflow-y-auto">
+                <div className="overflow-y-auto pr-2">
                     {loadState === "loading" && (
                         <div className="flex justify-center py-8"><Spinner className="h-8 w-8" /></div>
                     )}
@@ -221,8 +305,12 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                     )}
 
                     {loadState === "ready" && groups.map((group) => (
-                        <div key={group.name} className="mt-3">
-                            <Typography className="text-dust font-header text-xs uppercase tracking-wider">{group.name}</Typography>
+                        <div key={group.name} className="mt-8 first:mt-2">
+                            {/* Heading with a thin line running to the right edge */}
+                            <div className="flex items-center gap-3 mb-1">
+                                <Typography className="text-dust font-header text-xs uppercase tracking-wider shrink-0">{group.name}</Typography>
+                                <div className="h-0.5 flex-1 rounded-full bg-ash" />
+                            </div>
                             {group.items.map((setting) => (
                                 <SettingRow key={setting.descriptor.id} setting={setting} />
                             ))}
@@ -230,7 +318,7 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                     ))}
 
                     {loadState === "ready" && actions.length > 0 && (
-                        <div className="mt-5 border-t border-ash">
+                        <div className="mt-8 border-t border-ash">
                             {actions.map((setting) => (
                                 <SettingRow key={setting.descriptor.id} setting={setting} />
                             ))}
