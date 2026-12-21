@@ -1,0 +1,37 @@
+{
+  "schema": "mosaico-ideas/project-release/1",
+  "project": {
+    "title": "ToothPaste",
+    "content_type": "software",
+    "category_id": 30,
+    "boards": [],
+    "tags": ["usb-device", "hid", "keyboard", "mouse", "ble", "tools"],
+    "external_links": [
+      {"label": "GitHub", "url": "https://github.com/Brisk4t/ToothPaste", "platform": "github"},
+      {"label": "Web app", "url": "https://www.toothpasteapp.com", "platform": "other"}
+    ]
+  },
+  "firmware": "build-mosaico/ToothPaste-system-update.irisfw",
+  "website": {
+    "readme": "mosaico/website/README.md"
+  },
+  "device": {
+    "default_locale": "en",
+    "presentations": {
+      "zh-CN": {
+        "mode": "generate",
+        "name": "ToothPaste",
+        "description": "Encrypted wireless keyboard and mouse: type and control any USB device from the ToothPaste web app over Bluetooth.",
+        "font": "components/mosaicoUI/ui/fonts/RobotoMono-Medium.ttf",
+        "icon": "components/mosaicoUI/ui/assets/logo.png"
+      },
+      "en": {
+        "mode": "generate",
+        "name": "ToothPaste",
+        "description": "Encrypted wireless keyboard and mouse: type and control any USB device from the ToothPaste web app over Bluetooth.",
+        "font": "components/mosaicoUI/ui/fonts/RobotoMono-Medium.ttf",
+        "icon": "components/mosaicoUI/ui/assets/logo.png"
+      }
+    }
+  }
+}

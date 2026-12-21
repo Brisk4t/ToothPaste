@@ -86,6 +86,32 @@ confirm it. Check that the host shows a `cafe:0001 ToothPaste Receiver` USB devi
 
 Hold **AI** while powering on to get back to Vibe Mode, for example to install again.
 
+## Package as an Idea
+
+An installed bundle carries no name or icon, so Vibe Mode shows a generic Idea icon
+for it. The name, description and ToothPaste icon come from the Ideas release ZIP
+(the "Idea file"), described by `firmware/mosaico-ideas.json`.
+
+Packaging needs a few extra host tools:
+
+```sh
+sudo apt install libraqm0   # text shaping for the on-device name and description
+python3 -m venv ~/.venvs/mosaico-ideas
+~/.venvs/mosaico-ideas/bin/pip install -r "$MOSAICO_UTILS_ROOT/mosaico-tools/requirements-ideas.txt"
+~/.venvs/mosaico-ideas/bin/pip install -r "$MOSAICO_UTILS_ROOT/ESP-Iris/components/esp_iris/tools/requirements.lock"
+```
+
+Then, after building the bundle, from the esp-mosaico-vibe workspace:
+
+```sh
+~/.venvs/mosaico-ideas/bin/python mosaico.py project package \
+    --project /path/to/ToothPaste/firmware --output ToothPaste-idea.zip
+```
+
+Uploading it to the Ideas site also needs `project.category_id` in
+`mosaico-ideas.json`: a category ID from the site's
+`/api/v1/categories?group=software` endpoint.
+
 ## On the device
 
 - **Pairing:** hold the AI button for 10 seconds, or use the Pair button on screen.
@@ -101,4 +127,6 @@ Hold **AI** while powering on to get back to Vibe Mode, for example to install a
 | `firmware/mosaico/partitions.csv` | Vibe Mode's fixed flash layout; do not change it |
 | `firmware/components/mosaicoUI/` | The screen: GSP scene (`ui/main.json`), controller and display setup |
 | `firmware/main/mosaico_screen.cpp` | Connects the screen to ToothPaste's state, settings and pairing |
+| `firmware/mosaico-ideas.json` | Idea name, description and icon (the screen's `ui/assets/logo.png`) |
+| `firmware/mosaico/website/README.md` | Description page for the Ideas site |
 | `firmware/dependencies.mosaico.lock` | Component versions for the Mosaico build, created by the first build |
