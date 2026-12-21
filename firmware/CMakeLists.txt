@@ -38,6 +38,8 @@ if(TOOTHPASTE_MOSAICO)
         "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_gsp_iris"
         "${MOSAICO_UTILS_ROOT}/../esp-mosaico-bsp/components/esp-mosaico-bsp")
     include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/mosaico_idf_project.cmake")
+    # Separate lockfile: the Mosaico build resolves different components than the S3 builds
+    idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_CURRENT_LIST_DIR}/dependencies.mosaico.lock")
     # The ESP32-S31 BLE controller headers in Mosaico's pinned ESP-IDF (porting_btdm
     # os_mempool.h) convert int to an enum implicitly, which C++ rejects; ToothPaste's
     # C++ files include them through NimBLE

@@ -40,7 +40,7 @@ CONFIG_TOOTHPASTE_BUTTON_PIN=7
 CONFIG_TOOTHPASTE_RGB_LED=n
 
 # ToothPaste's HID owns the High-Speed USB port, so ESP-Iris uses UART0 instead
-# (TX GPIO59 / RX GPIO58 at 115200, shared with the console), as Mosaico's USB Device
+# (TX GPIO58 / RX GPIO59 at 115200, shared with the console), as Mosaico's USB Device
 # app does. Installs and updates go through Vibe Mode, which always owns USB.
 # Hold the AI button while powering on to return to Vibe Mode.
 # CONFIG_ESP_IRIS_TRANSPORT_USB is not set

@@ -3,6 +3,7 @@
 settings.json
 tasks.json
 build
+build-mosaico
 managed_components
 
 # Temporary ignores, until i fiure out its legal (:|)
