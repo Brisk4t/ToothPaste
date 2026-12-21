@@ -3,6 +3,12 @@
 #include "SecureSession.h"
 #include "hwUI.h"
 #include "StateManager.h"
+#include "sdkconfig.h"
+
+#if CONFIG_TOOTHPASTE_MOSAICO
+// Start the ESP-Mosaico screen (main/mosaico_screen.cpp)
+void mosaicoScreenStart(SecureSession* sec);
+#endif
 
 
 // #define SERVICE_UUID        "19b10000-e8f2-537e-4f6c-d104768a1214"

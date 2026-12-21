@@ -21,6 +21,8 @@
 #include <climits>
 #include <esp_random.h>
 #include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 static const char* TAG = "CODE_PAIR";
 
@@ -63,6 +65,10 @@ struct CodePairState {
 };
 
 static CodePairState cp;
+
+// The BLE packet task runs the attempt; the Mosaico screen reads and cancels it
+static StaticSemaphore_t cpLockBuf;
+static SemaphoreHandle_t cpLock = xSemaphoreCreateMutexStatic(&cpLockBuf);
 
 // Rate limiting, kept across attempts until a pairing succeeds (or reboot)
 static bool anyAttemptStarted = false;
@@ -128,7 +134,7 @@ static uint32_t randomBelow(uint32_t n)
 }
 
 // CODE_PAIR_START: make a keypair and a code, type the code on the host
-void codePairStart(toothpaste_DataPacket* packet, SecureSession* session)
+static void codePairStartLocked(toothpaste_DataPacket* packet, SecureSession* session)
 {
     int64_t now = esp_timer_get_time();
 
@@ -206,7 +212,7 @@ void codePairStart(toothpaste_DataPacket* packet, SecureSession* session)
 }
 
 // CODE_PAIR_SHARE: run our half of CPace and answer with Yb, our key and Tb
-void codePairShare(toothpaste_DataPacket* packet, SecureSession* session)
+static void codePairShareLocked(toothpaste_DataPacket* packet, SecureSession* session)
 {
     if (!checkStage(session, CodePairState::AWAIT_SHARE)) {
         return;
@@ -251,7 +257,7 @@ void codePairShare(toothpaste_DataPacket* packet, SecureSession* session)
 }
 
 // CODE_PAIR_CONFIRM: check Ta, then enroll the web app's key
-void codePairConfirm(toothpaste_DataPacket* packet, SecureSession* session)
+static void codePairConfirmLocked(toothpaste_DataPacket* packet, SecureSession* session)
 {
     if (!checkStage(session, CodePairState::AWAIT_CONFIRM)) {
         return;
@@ -298,6 +304,57 @@ void codePairConfirm(toothpaste_DataPacket* packet, SecureSession* session)
 }
 
 // Tell the web app a code pairing attempt was refused or failed
+// Public entry points: each step runs under cpLock
+void codePairStart(toothpaste_DataPacket* packet, SecureSession* session)
+{
+    xSemaphoreTake(cpLock, portMAX_DELAY);
+    codePairStartLocked(packet, session);
+    xSemaphoreGive(cpLock);
+}
+
+void codePairShare(toothpaste_DataPacket* packet, SecureSession* session)
+{
+    xSemaphoreTake(cpLock, portMAX_DELAY);
+    codePairShareLocked(packet, session);
+    xSemaphoreGive(cpLock);
+}
+
+void codePairConfirm(toothpaste_DataPacket* packet, SecureSession* session)
+{
+    xSemaphoreTake(cpLock, portMAX_DELAY);
+    codePairConfirmLocked(packet, session);
+    xSemaphoreGive(cpLock);
+}
+
+int codePairSnapshot(char code[7], uint32_t* secondsLeft)
+{
+    // Never wait: the packet task may be busy with CPace math
+    if (xSemaphoreTake(cpLock, 0) != pdTRUE) {
+        return -1;
+    }
+    int active = 0;
+    const int64_t ageUs = esp_timer_get_time() - cp.startedUs;
+    if (cp.stage != CodePairState::IDLE && cp.generation == bleConnectionGeneration
+        && ageUs < CODE_LIFETIME_US) {
+        memcpy(code, cp.code, CODE_LEN + 1);
+        *secondsLeft = (uint32_t)((CODE_LIFETIME_US - ageUs + 999999) / 1000000);
+        active = 1;
+    }
+    xSemaphoreGive(cpLock);
+    return active;
+}
+
+void codePairCancel(SecureSession* session)
+{
+    xSemaphoreTake(cpLock, portMAX_DELAY);
+    if (cp.stage != CodePairState::IDLE) {
+        ESP_LOGI(TAG, "Code pairing cancelled on the device");
+        // No dedicated reason in the protocol yet: the web app treats it like an expired code
+        failCodePair(session, toothpaste_ResponsePacket_CodePairError_CP_TIMED_OUT);
+    }
+    xSemaphoreGive(cpLock);
+}
+
 void notifyCodePairFailed(toothpaste_ResponsePacket_CodePairError reason)
 {
     notifyResponsePacket(toothpaste_ResponsePacket_ResponseType_CODE_PAIR_FAILED, nullptr, 0, reason);

@@ -46,6 +46,10 @@ public:
     // Trigger pairing: generate keypair, encode, set device state, and schedule HID transmission
     void enterPairingMode();
 
+    // Leave secure pairing without pairing: stop typing the key, drop it, and return to
+    // the state before enterPairingMode(). Does nothing outside pairing mode.
+    void cancelPairingMode();
+
     // True while the key typed out by enterPairingMode() may still be used for secure pairing (AUTH)
     bool securePairingAvailable() const { return securePairingKeyValid; }
 
@@ -121,6 +125,7 @@ private:
     bool securePairingKeyValid = false;
     uint32_t keypairGeneration_ = 0;
     esp_timer_handle_t pubKeyTimer = nullptr; // one-shot timer that types the key after 5 s
+    int stateBeforePairing_ = 0;              // DeviceState to restore when pairing is cancelled
 
     // Internal helper functions
 

@@ -23,12 +23,33 @@ menu "ToothPaste"
             This is only the default: the "Unsecured mode" setting in the web
             app's settings screen overrides it.
 
+    config TOOTHPASTE_RGB_LED
+        bool "Board has a WS2812 RGB status LED"
+        default y
+        help
+            Turn off on boards without one; the LED driver then does nothing.
+
     config TOOTHPASTE_RGB_LED_PIN
         int "RGB LED GPIO pin"
         default 12
-        range 0 48
+        range 0 63
         help
             GPIO pin number connected to the WS2812 RGB LED data line.
+
+    config TOOTHPASTE_BUTTON_PIN
+        int "Pairing button GPIO pin"
+        default 0
+        range 0 63
+        help
+            Active-low button used to enter pairing mode (hold) and resend the key.
+
+    config TOOTHPASTE_MOSAICO
+        bool "ESP-Mosaico app build"
+        default n
+        help
+            Set by the TOOTHPASTE_MOSAICO CMake option (sdkconfig.defaults.mosaico).
+            ESP-Iris owns USB and ToothPaste adds its HID interfaces to it; the app
+            starts the Mosaico recovery support so the Vibe Mode launcher can manage it.
 
     choice TOOTHPASTE_LOG_MODE
         prompt "Log build mode"

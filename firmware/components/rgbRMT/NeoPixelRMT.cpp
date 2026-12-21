@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include <NeoPixelRMT.h>
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -15,6 +16,9 @@ NeoPixelRMT::NeoPixelRMT(gpio_num_t pin) : dataPin(pin) {}
 
 // Initialize the RMT RGB led driver for the specified pin
 void NeoPixelRMT::begin() {
+#if !CONFIG_TOOTHPASTE_RGB_LED
+  return; // no LED on this board: every call below becomes a no-op
+#endif
   rmt_tx_channel_config_t chanCfg = {};
   chanCfg.gpio_num = dataPin;
   chanCfg.clk_src = RMT_CLK_SRC_DEFAULT;

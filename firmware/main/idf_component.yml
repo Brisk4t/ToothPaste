@@ -15,5 +15,5 @@ dependencies:
   #   # All dependencies of `main` are public by default.
   #   public: true
   #espressif/tinyusb: ^0.18.0~4
-  espressif/esp_tinyusb: ^1.7.0
+  espressif/esp_tinyusb: ^2.2.1   # 2.x: ESP-Iris needs >=2.2.1,<3 on the S31
   nikas-belogolov/nanopb: ^1.0.0

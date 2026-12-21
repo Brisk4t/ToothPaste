@@ -1,0 +1,83 @@
+# ESP-Mosaico app build (ESP32-S31). Standalone: it does not layer on sdkconfig.defaults
+# (tuned for the S3 boards) and follows Mosaico's hello_world app template settings,
+# plus only what ToothPaste itself needs.
+# Selected automatically by -DTOOTHPASTE_MOSAICO=ON; build with IDF_TARGET=esp32s31.
+# The Mosaico app contract (Recovery ABI, layout, QIO flash) comes from
+# esp_mosaico_app_recovery's own defaults, which mosaico_idf_project.cmake adds.
+
+CONFIG_IDF_TARGET="esp32s31"
+CONFIG_TOOTHPASTE_MOSAICO=y
+CONFIG_IDF_EXPERIMENTAL_FEATURES=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# ToothPaste's code still has warnings IDF treats as errors by default (as in the shared defaults)
+CONFIG_COMPILER_DISABLE_DEFAULT_ERRORS=y
+
+# ToothPaste: Bluetooth LE (NimBLE), as in the shared defaults
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192
+CONFIG_BT_NIMBLE_CRYPTO_STACK_MBEDTLS=y
+CONFIG_BT_NIMBLE_TRANSPORT_ACL_FROM_LL_COUNT=50
+CONFIG_BT_NIMBLE_EXT_SCAN=y
+
+# Board: 16 MB flash in the retained Vibe Mode layout; ToothPaste runs from main_app
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="mosaico/partitions.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_APP_RETRIEVE_LEN_ELF_SHA=64
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_250M=y
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_SPIRAM_MEMTEST=n
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+
+# No ATECC on this board; the AI button (GPIO7) pairs; there's no WS2812 LED
+CONFIG_TOOTHPASTE_SOFTWARE_CRYPTO=y
+CONFIG_TOOTHPASTE_BUTTON_PIN=7
+CONFIG_TOOTHPASTE_RGB_LED=n
+
+# ToothPaste's HID owns the High-Speed USB port, so ESP-Iris uses UART0 instead
+# (TX GPIO59 / RX GPIO58 at 115200, shared with the console), as Mosaico's USB Device
+# app does. Installs and updates go through Vibe Mode, which always owns USB.
+# Hold the AI button while powering on to return to Vibe Mode.
+# CONFIG_ESP_IRIS_TRANSPORT_USB is not set
+# CONFIG_ESP_IRIS_TRANSPORT_USB_SERIAL_JTAG is not set
+CONFIG_ESP_IRIS_TRANSPORT_UART=y
+# CONFIG_ESP_IRIS_TRANSPORT_TCP is not set
+# CONFIG_ESP_IRIS_DATA_LINK is not set
+# CONFIG_ESP_IRIS_CONSOLE_EXTERNAL_INPUT is not set
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+CONFIG_ESP_IRIS_UART_NUM=0
+CONFIG_ESP_IRIS_UART_BAUDRATE=115200
+CONFIG_ESP_IRIS_UART_TX_GPIO=-1
+CONFIG_ESP_IRIS_UART_RX_GPIO=-1
+CONFIG_ESP_IRIS_NVS_PARTITION_NAME="sysmeta"
+CONFIG_ESP_IRIS_SERVICE_STACK_SIZE=4096
+CONFIG_ESP_IRIS_SERVICE_PERSISTENT=y
+CONFIG_ESP_IRIS_SERVICE_CONTEXT_PSRAM=y
+CONFIG_ESP_IRIS_SERVICE_STATE_PSRAM=y
+CONFIG_ESP_IRIS_WIRE_BUFFERS_PSRAM=y
+CONFIG_ESP_IRIS_RPC_RESPONSE_PSRAM=y
+CONFIG_ESP_IRIS_LOG_RING_BYTES=4096
+CONFIG_ESP_IRIS_MEDIA_BUFFER_PSRAM=y
+CONFIG_TINYUSB_HID_COUNT=3
+
+# Screen (components/mosaicoUI), as in Mosaico's app template: GSP presents through
+# esp_display_present and the BSP keeps its LVGL glue. app_main starts the display and
+# needs a larger stack.
+CONFIG_BSP_DISPLAY_ENABLE=y
+CONFIG_LV_OS_FREERTOS=y
+CONFIG_LV_USE_CLIB_MALLOC=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=20480
+CONFIG_ESP_TASK_WDT_INIT=n
+
+# ToothPaste's HID timing (5 ms typing gaps, 1 ms report polling) needs a 1 kHz tick;
+# the template's 100 Hz would round them to 0 or 10 ms. GSP reads the tick rate at runtime.
+CONFIG_FREERTOS_HZ=1000

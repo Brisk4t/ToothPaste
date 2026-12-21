@@ -77,6 +77,10 @@ bool unsecuredModeEnabled();
 void codePairStart(toothpaste_DataPacket* packet, SecureSession* session);
 void codePairShare(toothpaste_DataPacket* packet, SecureSession* session);
 void codePairConfirm(toothpaste_DataPacket* packet, SecureSession* session);
+// For the Mosaico screen: the code being shown (1), none (0), or busy right now (-1)
+int  codePairSnapshot(char code[7], uint32_t* secondsLeft);
+// End the current code pairing attempt from the device (Mosaico screen's Cancel)
+void codePairCancel(SecureSession* session);
 void notifyCodePairFailed(toothpaste_ResponsePacket_CodePairError reason);
 void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session);
 // Notify a response whose payload is already encrypted (iv || ciphertext || tag)

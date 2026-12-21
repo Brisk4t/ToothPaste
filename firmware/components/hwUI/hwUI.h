@@ -2,7 +2,9 @@
 
 #include <functional>
 
-#define buttonPin 0
+#include "sdkconfig.h"
+
+#define buttonPin CONFIG_TOOTHPASTE_BUTTON_PIN
 
 enum class ButtonEvent {
     SINGLE_PRESS = 0,

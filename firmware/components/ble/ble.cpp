@@ -4,7 +4,7 @@
 #include "StateManager.h"
 #include "esp_log.h"
 #include "esp_mac.h"
-#include "esp_bt.h"
+extern "C" void bleSetConnTxPowerMax(void); // ble_txpower.c
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/util/util.h"
@@ -98,7 +98,7 @@ static void onConnect(uint16_t handle)
   if (role == CONN_ACTIVE) {
     bleConnectionGeneration++; // any code pairing from an earlier connection is now stale
     updateDeviceInfo();        // the client reads it next to pick its pairing screen
-    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_CONN_HDL0, ESP_PWR_LVL_P9); // max power once connected
+    bleSetConnTxPowerMax(); // max power once connected
     stateManager->setState(UNPAIRED);
   }
 

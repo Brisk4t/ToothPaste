@@ -221,6 +221,11 @@ static void sendPublicKey(void* arg) {
 // Enter pairing mode, generate a keypair, and send the public key to the transmitter
 void SecureSession::enterPairingMode() {
   ESP_LOGI(TAG, "Entering pairing mode");
+  // Remember where to go back to if pairing is cancelled (a repeat hold keeps the first)
+  DeviceState previous = stateManager->getState();
+  if (previous != PAIRING) {
+    stateBeforePairing_ = (previous == READY || previous == UNPAIRED) ? previous : NOT_CONNECTED;
+  }
   stateManager->setState(PAIRING);
 
   uint8_t pubKey[PUBKEY_SIZE];
@@ -274,6 +279,20 @@ void SecureSession::revokeSecurePairingKey()
 }
 
 // Free the slot reserved by generateKeypair() for a pairing that didn't finish
+void SecureSession::cancelPairingMode()
+{
+  if (stateManager->getState() != PAIRING) {
+    return;
+  }
+  ESP_LOGI(TAG, "Pairing cancelled");
+  if (pubKeyTimer != nullptr) {
+    esp_timer_stop(pubKeyTimer); // the key isn't typed if it hasn't been yet
+  }
+  abandonPairingKey();
+  led.blinkEnd();
+  stateManager->setState(static_cast<DeviceState>(stateBeforePairing_));
+}
+
 void SecureSession::abandonPairingKey()
 {
   securePairingKeyValid = false;

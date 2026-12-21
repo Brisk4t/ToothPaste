@@ -1,4 +1,6 @@
+#include "sdkconfig.h"
 #include "tinyusb.h"
+#include "tinyusb_default_config.h"
 #include "class/hid/hid_device.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -6,7 +8,6 @@
 #include "driver/gpio.h"
 
 
-#define TUSB_DESC_TOTAL_LEN      (TUD_CONFIG_DESC_LEN + CFG_TUD_HID * TUD_HID_DESC_LEN)
 
 static const char *TAG = "hid_keyboard";
 
@@ -69,16 +70,29 @@ tusb_desc_device_t const desc_device =
     .bNumConfigurations = 0x01
 };
 
-static uint8_t hid_configuration_descriptor[] = {
-    // Configuration number, interface count, string index, total length, attribute, power in mA
-    TUD_CONFIG_DESCRIPTOR(1, 3, 0, TUSB_DESC_TOTAL_LEN, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500),
+// HID interfaces: keyboard (boot), mouse (boot), consumer control
+#define USB_ITF_COUNT       3
+#define HID_EP_BASE         0x81
+#define TUSB_DESC_TOTAL_LEN (TUD_CONFIG_DESC_LEN + USB_ITF_COUNT * TUD_HID_DESC_LEN)
 
-    // Interface number, string index, boot protocol (none/boot keyboard/boot mouse), report descriptor len, EP In address, size & polling interval
-    TUD_HID_DESCRIPTOR(0, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(desc_boot_keyboard), 0x81, 64, 1),
-    TUD_HID_DESCRIPTOR(1, 5, HID_ITF_PROTOCOL_MOUSE, sizeof(desc_boot_mouse), 0x82, 64, 1),
-    TUD_HID_DESCRIPTOR(2, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_consumerControl), 0x83, 64, 1),
-    //TUD_HID_DESCRIPTOR(3, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_systemControl), 0x84, 64, 1),
+#define HID_DESCRIPTORS \
+    TUD_HID_DESCRIPTOR(0, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(desc_boot_keyboard), HID_EP_BASE + 0, 64, 1), \
+    TUD_HID_DESCRIPTOR(1, 5, HID_ITF_PROTOCOL_MOUSE, sizeof(desc_boot_mouse), HID_EP_BASE + 1, 64, 1), \
+    TUD_HID_DESCRIPTOR(2, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_consumerControl), HID_EP_BASE + 2, 64, 1),
+
+// Configuration number, interface count, string index, total length, attribute, power in mA
+static uint8_t fs_configuration_descriptor[] = {
+    TUD_CONFIG_DESCRIPTOR(1, USB_ITF_COUNT, 0, TUSB_DESC_TOTAL_LEN, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500),
+    HID_DESCRIPTORS
 };
+
+#if TUD_OPT_HIGH_SPEED
+// Same interfaces at high speed (the S31's only USB port); intervals are re-encoded below
+static uint8_t hs_configuration_descriptor[] = {
+    TUD_CONFIG_DESCRIPTOR(1, USB_ITF_COUNT, 0, TUSB_DESC_TOTAL_LEN, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 500),
+    HID_DESCRIPTORS
+};
+#endif
 
 // Send a test keyboard string without the keyboard library
 void sendTestString()
@@ -127,7 +141,7 @@ void sendTestString()
     }
 }
 
-// Endpoint polling interval in ms (full speed: 1 ms = 1000 Hz); set before hidSetup()
+// Endpoint polling interval in ms (1 ms = 1000 Hz); set before hidSetup()
 static uint8_t usbPollIntervalMs = 1;
 
 void setUsbPollInterval(uint8_t intervalMs)
@@ -135,30 +149,56 @@ void setUsbPollInterval(uint8_t intervalMs)
     usbPollIntervalMs = (intervalMs == 0) ? 1 : intervalMs;
 }
 
-// Write the polling interval into every endpoint descriptor's bInterval
-static void applyPollInterval(uint8_t* desc, size_t len)
+// bInterval for a polling interval: milliseconds at full speed; at high speed
+// 2^(bInterval-1) microframes of 125 us, so 1 ms = 4, 2 ms = 5, 4 ms = 6, 8 ms = 7
+static uint8_t encodeInterval(uint8_t intervalMs, bool highSpeed)
+{
+    if (!highSpeed) {
+        return intervalMs;
+    }
+    uint8_t exponent = 4;
+    while (exponent < 16 && (1u << (exponent - 4)) < intervalMs) {
+        exponent++;
+    }
+    return exponent;
+}
+
+// Write the polling interval into every HID endpoint descriptor
+static void applyPollInterval(uint8_t* desc, size_t len, bool highSpeed)
 {
     size_t i = 0;
     while (i + 1 < len && desc[i] != 0) {
         if (desc[i + 1] == TUSB_DESC_ENDPOINT && i + 6 < len) {
-            desc[i + 6] = usbPollIntervalMs;
+            uint8_t ep = desc[i + 2];
+            if (ep >= HID_EP_BASE && ep < HID_EP_BASE + 3) {
+                desc[i + 6] = encodeInterval(usbPollIntervalMs, highSpeed);
+            }
         }
         i += desc[i];
     }
 }
 
-void tudsetup()
-{ 
-  applyPollInterval(hid_configuration_descriptor, sizeof(hid_configuration_descriptor));
-  ESP_LOGI(TAG, "USB polling interval %u ms", usbPollIntervalMs);
+static void preparePollIntervals()
+{
+    applyPollInterval(fs_configuration_descriptor, sizeof(fs_configuration_descriptor), false);
+#if TUD_OPT_HIGH_SPEED
+    applyPollInterval(hs_configuration_descriptor, sizeof(hs_configuration_descriptor), true);
+#endif
+    ESP_LOGI(TAG, "USB polling interval %u ms", usbPollIntervalMs);
+}
 
-  //init_ascii_to_hid();
-  tinyusb_config_t tusb_cfg = {};
-    tusb_cfg.device_descriptor = &desc_device;
-    tusb_cfg.string_descriptor = hid_string_descriptor;
-    tusb_cfg.string_descriptor_count = sizeof(hid_string_descriptor) / sizeof(hid_string_descriptor[0]);
-    tusb_cfg.external_phy = false;
-    tusb_cfg.configuration_descriptor = hid_configuration_descriptor;
+void tudsetup()
+{
+    preparePollIntervals();
+
+    tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
+    tusb_cfg.descriptor.device = &desc_device;
+    tusb_cfg.descriptor.string = hid_string_descriptor;
+    tusb_cfg.descriptor.string_count = sizeof(hid_string_descriptor) / sizeof(hid_string_descriptor[0]);
+    tusb_cfg.descriptor.full_speed_config = fs_configuration_descriptor;
+#if TUD_OPT_HIGH_SPEED
+    tusb_cfg.descriptor.high_speed_config = hs_configuration_descriptor;
+#endif
 
     ESP_ERROR_CHECK(tinyusb_driver_install(&tusb_cfg));
     ESP_LOGI(TAG, "USB initialization DONE");
