@@ -39,6 +39,9 @@ PB_BIND(toothpaste_RenamePacket, toothpaste_RenamePacket, AUTO)
 PB_BIND(toothpaste_KeycodePacket, toothpaste_KeycodePacket, AUTO)
 
 
+PB_BIND(toothpaste_HeldKeysPacket, toothpaste_HeldKeysPacket, AUTO)
+
+
 PB_BIND(toothpaste_Frame, toothpaste_Frame, AUTO)
 
 

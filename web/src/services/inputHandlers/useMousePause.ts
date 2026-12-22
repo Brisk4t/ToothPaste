@@ -59,7 +59,8 @@ export function useMousePause({ inputRef, enabled, onDoubleTap }: MousePauseOpti
                 cancelHold();
                 holdTimer = setTimeout(() => setHeld(true), TAP_MAX_MS);
             }
-            // Keep the key itself from the device and the browser. Ctrl alone is never sent, so it can pass.
+            // Keep the key itself from the device and the browser. Live capture never sends it alone
+            // when it's Ctrl, so that can pass (see isLocalKey in useHeldKeys).
             if (pauseKey !== "Control") {
                 e.preventDefault();
                 e.stopPropagation();

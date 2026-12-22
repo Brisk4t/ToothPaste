@@ -29,7 +29,8 @@ typedef enum _toothpaste_EncryptedData_PacketType {
     toothpaste_EncryptedData_PacketType_RENAME = 3,
     toothpaste_EncryptedData_PacketType_CONSUMER_CONTROL = 4,
     toothpaste_EncryptedData_PacketType_COMPOSITE = 5,
-    toothpaste_EncryptedData_PacketType_SETTINGS = 6
+    toothpaste_EncryptedData_PacketType_SETTINGS = 6,
+    toothpaste_EncryptedData_PacketType_HELD_KEYS = 7
 } toothpaste_EncryptedData_PacketType;
 
 /* Indicate the notification type */
@@ -177,6 +178,15 @@ typedef struct _toothpaste_KeycodePacket {
     uint32_t length; /* 1 - 4 bytes */
 } toothpaste_KeycodePacket;
 
+typedef PB_BYTES_ARRAY_T(14) toothpaste_HeldKeysPacket_keys_t;
+/* Every key held down right now, replacing the set sent before it (empty releases all).
+ While any are held, repeat the packet at least every 500 ms: the device lets go of them
+ when it hears nothing for a second, so a lost packet or connection can't leave a key stuck. */
+typedef struct _toothpaste_HeldKeysPacket {
+    toothpaste_HeldKeysPacket_keys_t keys; /* 14 max (8 modifiers + 6 keys), same codes as KeycodePacket, oldest first */
+    bool shiftFromLast; /* take Shift from what the last key's character needs, not from the held Shift keys */
+} toothpaste_HeldKeysPacket;
+
 /* Represents a single unit of mouse movement */
 typedef struct _toothpaste_Frame {
     int32_t x; /* 4 bytes */
@@ -224,6 +234,7 @@ typedef struct _toothpaste_EncryptedData {
         toothpaste_MouseJigglePacket mouseJigglePacket;
         toothpaste_VerifyPacket verifyPacket;
         toothpaste_SettingsRequest settingsRequest;
+        toothpaste_HeldKeysPacket heldKeysPacket;
     } packetData;
 } toothpaste_EncryptedData;
 
@@ -238,8 +249,8 @@ extern "C" {
 #define _toothpaste_DataPacket_PacketID_ARRAYSIZE ((toothpaste_DataPacket_PacketID)(toothpaste_DataPacket_PacketID_CODE_PAIR_CONFIRM+1))
 
 #define _toothpaste_EncryptedData_PacketType_MIN toothpaste_EncryptedData_PacketType_KEYBOARD_STRING
-#define _toothpaste_EncryptedData_PacketType_MAX toothpaste_EncryptedData_PacketType_SETTINGS
-#define _toothpaste_EncryptedData_PacketType_ARRAYSIZE ((toothpaste_EncryptedData_PacketType)(toothpaste_EncryptedData_PacketType_SETTINGS+1))
+#define _toothpaste_EncryptedData_PacketType_MAX toothpaste_EncryptedData_PacketType_HELD_KEYS
+#define _toothpaste_EncryptedData_PacketType_ARRAYSIZE ((toothpaste_EncryptedData_PacketType)(toothpaste_EncryptedData_PacketType_HELD_KEYS+1))
 
 #define _toothpaste_ResponsePacket_ResponseType_MIN toothpaste_ResponsePacket_ResponseType_KEEPALIVE
 #define _toothpaste_ResponsePacket_ResponseType_MAX toothpaste_ResponsePacket_ResponseType_BUSY
@@ -285,6 +296,7 @@ extern "C" {
 
 
 
+
 /* Initializer values for message structs */
 #define toothpaste_DataPacket_init_default       {_toothpaste_DataPacket_PacketID_MIN, 0, 0, 0, {0, {0}}, 0, {0, {0}}, {0, {0}}}
 #define toothpaste_EncryptedData_init_default    {_toothpaste_EncryptedData_PacketType_MIN, 0, {toothpaste_KeyboardPacket_init_default}}
@@ -297,6 +309,7 @@ extern "C" {
 #define toothpaste_KeyboardPacket_init_default   {"", 0}
 #define toothpaste_RenamePacket_init_default     {"", 0}
 #define toothpaste_KeycodePacket_init_default    {{0, {0}}, 0}
+#define toothpaste_HeldKeysPacket_init_default   {{0, {0}}, 0}
 #define toothpaste_Frame_init_default            {0, 0}
 #define toothpaste_MousePacket_init_default      {0, 0, {toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default, toothpaste_Frame_init_default}, 0, 0, 0}
 #define toothpaste_ConsumerControlPacket_init_default {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0}
@@ -313,6 +326,7 @@ extern "C" {
 #define toothpaste_KeyboardPacket_init_zero      {"", 0}
 #define toothpaste_RenamePacket_init_zero        {"", 0}
 #define toothpaste_KeycodePacket_init_zero       {{0, {0}}, 0}
+#define toothpaste_HeldKeysPacket_init_zero      {{0, {0}}, 0}
 #define toothpaste_Frame_init_zero               {0, 0}
 #define toothpaste_MousePacket_init_zero         {0, 0, {toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero, toothpaste_Frame_init_zero}, 0, 0, 0}
 #define toothpaste_ConsumerControlPacket_init_zero {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0}
@@ -363,6 +377,8 @@ extern "C" {
 #define toothpaste_RenamePacket_length_tag       2
 #define toothpaste_KeycodePacket_code_tag        1
 #define toothpaste_KeycodePacket_length_tag      2
+#define toothpaste_HeldKeysPacket_keys_tag       1
+#define toothpaste_HeldKeysPacket_shiftFromLast_tag 2
 #define toothpaste_Frame_x_tag                   1
 #define toothpaste_Frame_y_tag                   2
 #define toothpaste_MousePacket_num_frames_tag    1
@@ -383,6 +399,7 @@ extern "C" {
 #define toothpaste_EncryptedData_mouseJigglePacket_tag 7
 #define toothpaste_EncryptedData_verifyPacket_tag 8
 #define toothpaste_EncryptedData_settingsRequest_tag 9
+#define toothpaste_EncryptedData_heldKeysPacket_tag 10
 
 /* Struct field encoding specification for nanopb */
 #define toothpaste_DataPacket_FIELDLIST(X, a) \
@@ -406,7 +423,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,renamePacket,packetData.renamePac
 X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,consumerControlPacket,packetData.consumerControlPacket),   6) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,mouseJigglePacket,packetData.mouseJigglePacket),   7) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,verifyPacket,packetData.verifyPacket),   8) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,settingsRequest,packetData.settingsRequest),   9)
+X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,settingsRequest,packetData.settingsRequest),   9) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,heldKeysPacket,packetData.heldKeysPacket),  10)
 #define toothpaste_EncryptedData_CALLBACK NULL
 #define toothpaste_EncryptedData_DEFAULT NULL
 #define toothpaste_EncryptedData_packetData_keyboardPacket_MSGTYPE toothpaste_KeyboardPacket
@@ -417,6 +435,7 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (packetData,settingsRequest,packetData.settin
 #define toothpaste_EncryptedData_packetData_mouseJigglePacket_MSGTYPE toothpaste_MouseJigglePacket
 #define toothpaste_EncryptedData_packetData_verifyPacket_MSGTYPE toothpaste_VerifyPacket
 #define toothpaste_EncryptedData_packetData_settingsRequest_MSGTYPE toothpaste_SettingsRequest
+#define toothpaste_EncryptedData_packetData_heldKeysPacket_MSGTYPE toothpaste_HeldKeysPacket
 
 #define toothpaste_ResponsePacket_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, UENUM,    responseType,      1) \
@@ -492,6 +511,12 @@ X(a, STATIC,   SINGULAR, UINT32,   length,            2)
 #define toothpaste_KeycodePacket_CALLBACK NULL
 #define toothpaste_KeycodePacket_DEFAULT NULL
 
+#define toothpaste_HeldKeysPacket_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, BYTES,    keys,              1) \
+X(a, STATIC,   SINGULAR, BOOL,     shiftFromLast,     2)
+#define toothpaste_HeldKeysPacket_CALLBACK NULL
+#define toothpaste_HeldKeysPacket_DEFAULT NULL
+
 #define toothpaste_Frame_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, INT32,    x,                 1) \
 X(a, STATIC,   SINGULAR, INT32,    y,                 2)
@@ -535,6 +560,7 @@ extern const pb_msgdesc_t toothpaste_SettingsResponse_msg;
 extern const pb_msgdesc_t toothpaste_KeyboardPacket_msg;
 extern const pb_msgdesc_t toothpaste_RenamePacket_msg;
 extern const pb_msgdesc_t toothpaste_KeycodePacket_msg;
+extern const pb_msgdesc_t toothpaste_HeldKeysPacket_msg;
 extern const pb_msgdesc_t toothpaste_Frame_msg;
 extern const pb_msgdesc_t toothpaste_MousePacket_msg;
 extern const pb_msgdesc_t toothpaste_ConsumerControlPacket_msg;
@@ -553,6 +579,7 @@ extern const pb_msgdesc_t toothpaste_VerifyPacket_msg;
 #define toothpaste_KeyboardPacket_fields &toothpaste_KeyboardPacket_msg
 #define toothpaste_RenamePacket_fields &toothpaste_RenamePacket_msg
 #define toothpaste_KeycodePacket_fields &toothpaste_KeycodePacket_msg
+#define toothpaste_HeldKeysPacket_fields &toothpaste_HeldKeysPacket_msg
 #define toothpaste_Frame_fields &toothpaste_Frame_msg
 #define toothpaste_MousePacket_fields &toothpaste_MousePacket_msg
 #define toothpaste_ConsumerControlPacket_fields &toothpaste_ConsumerControlPacket_msg
@@ -566,6 +593,7 @@ extern const pb_msgdesc_t toothpaste_VerifyPacket_msg;
 #define toothpaste_DeviceInfo_size               53
 #define toothpaste_EncryptedData_size            524
 #define toothpaste_Frame_size                    22
+#define toothpaste_HeldKeysPacket_size           18
 #define toothpaste_KeyboardPacket_size           198
 #define toothpaste_KeycodePacket_size            199
 #define toothpaste_MouseJigglePacket_size        2

@@ -40,6 +40,7 @@ message EncryptedData{
         CONSUMER_CONTROL = 4;
         COMPOSITE = 5;
         SETTINGS = 6;
+        HELD_KEYS = 7;
     }
     
     PacketType packetType = 1;
@@ -53,6 +54,7 @@ message EncryptedData{
         MouseJigglePacket mouseJigglePacket = 7;
         VerifyPacket verifyPacket = 8;
         SettingsRequest settingsRequest = 9;
+        HeldKeysPacket heldKeysPacket = 10;
     }
 
 }
@@ -179,6 +181,14 @@ message RenamePacket{
 message KeycodePacket{
     bytes code = 1; // 190 bytes
     uint32 length = 2; // 1 - 4 bytes
+}
+
+// Every key held down right now, replacing the set sent before it (empty releases all).
+// While any are held, repeat the packet at least every 500 ms: the device lets go of them
+// when it hears nothing for a second, so a lost packet or connection can't leave a key stuck.
+message HeldKeysPacket{
+    bytes keys = 1; // 14 max (8 modifiers + 6 keys), same codes as KeycodePacket, oldest first
+    bool shiftFromLast = 2; // take Shift from what the last key's character needs, not from the held Shift keys
 }
 
 // Represents a single unit of mouse movement

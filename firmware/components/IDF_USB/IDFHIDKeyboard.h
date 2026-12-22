@@ -138,8 +138,10 @@ class IDFHIDKeyboard : public IDFHID, public Print {
 private:
   KeyReport _keyReport;
   KeyReport customReport;
+  KeyReport heldReport = {}; // keys held until hold() changes them
   const uint8_t *_asciimap;
   bool shiftKeyReports;
+  uint8_t decodeKey(uint8_t code, uint8_t &modifiers, uint8_t &impliedModifiers);
 
 public:
   IDFHIDKeyboard(uint8_t itf = 0);
@@ -151,7 +153,14 @@ public:
   size_t release(uint8_t k);
   size_t sendKeycode(uint8_t* encodedKeys, uint8_t numKeys);
   void releaseAll(void);
-  void sendReport(KeyReport *keys);
+
+  // Keys that stay down: hold() replaces the whole set, sendHeld() goes back to it after
+  // something else was typed (or releases everything when nothing is held). Both return false
+  // if the host didn't take the report.
+  bool hold(const uint8_t *encodedKeys, uint8_t numKeys, bool shiftFromLast);
+  bool sendHeld();
+  bool isHolding() const;
+  bool sendReport(KeyReport *keys);
   void setShiftKeyReports(bool set);
 
   //raw functions work with TinyUSB's HID_KEY_* macros
