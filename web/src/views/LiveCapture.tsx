@@ -278,12 +278,12 @@ export default function LiveCapture() {
 
     return (
         <div className="flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10">
-            <div className="hidden xl:block">
+            <div className="touch:hidden">
                 <Keyboard listenerRef={inputRef} deviceStatus={status}></Keyboard>
             </div>
 
-            {/* Mobile Input Area - Visible only on small screens */}
-            <div className="xl:hidden flex flex-row mt-4 mb-1 rounded-lg transition-all border border-ash min-h-12 bg-ink focus-within:bg-background relative group opacity-50">
+            {/* Mobile Input Area - Visible only on touch devices */}
+            <div className="desktop:hidden flex flex-row mt-4 mb-1 rounded-lg transition-all border border-ash min-h-12 bg-ink focus-within:bg-background relative group opacity-50">
                 <Typography
                     type="h5"
                     className="flex items-center justify-center opacity-70 pointer-events-none select-none text-white p-4 whitespace-pre-wrap font-light absolute inset-0 z-0 group-focus-within:hidden"
@@ -364,7 +364,7 @@ export default function LiveCapture() {
                 </div> */}
             </div>
 
-            {/* Desktop Layout - Hidden on small screens */}
+            {/* Desktop Layout - Hidden on touch devices */}
             <KeyboardMouse
                 inputRef={inputRef}
                 handleKeyDown={handleKeyDown}
@@ -394,7 +394,7 @@ export default function LiveCapture() {
                 sendMouseReport={sendMouseReport}
             />
 
-            {/* Mobile Touchpad Layout - Visible only on small screens */}
+            {/* Mobile Touchpad Layout - Visible only on touch devices */}
             <Touchpad
                 captureMouse={captureMouse}
                 commandPassthrough={commandPassthrough}

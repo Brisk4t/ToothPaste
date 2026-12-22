@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Button, Typography } from "@material-tailwind/react";
 import ToothPaste from "../../assets/ToothPaste.png";
 import { useBreakpoint } from "../../services/useBreakpoint";
+import { useIsTouch } from "../../services/useIsTouch";
 import {
     LockClosedIcon,
     WifiIcon,
@@ -152,8 +153,8 @@ const stepsMap: Record<string, TourStep[]> = {
         {
             title: 'Live Capture',
             description: 'Capture keyboard and mouse input in real-time. Type in the input area to capture commands.',
-            targetSelectorSmall: '#live-capture-input',
-            targetSelectorLarge: '#live-capture-input',
+            targetSelectorSmall: '#live-capture-input, #mobile-capture-input',
+            targetSelectorLarge: '#live-capture-input, #mobile-capture-input',
             enabledOnMobile: true,
             enabledOnDesktop: true,
             // Small screen (< xl)
@@ -256,18 +257,15 @@ interface QuickStartOverlayProps {
 export default function QuickStartOverlay({ onChangeOverlay, activeView = 'live' }: QuickStartOverlayProps) {
     const [currentStep, setCurrentStep] = useState(0);
     const [targetElement, setTargetElement] = useState<Element | null>(null);
-    const { breakpoints, width } = useBreakpoint();
+    const { isWide: isLargeScreen } = useBreakpoint(); // Card placement and navbar layout
+    const isTouch = useIsTouch(); // Which input UI, and so which steps, are on the page
 
     const allSteps = stepsMap[activeView] || stepsMap.live;
-    const isLargeScreen = width > breakpoints.xl;
 
-    // Filter steps based on mobile/desktop enablement
+    // Filter steps based on touch/desktop enablement
     const steps = useMemo(() => {
-        return allSteps.filter(step => 
-            (isLargeScreen && step.enabledOnDesktop !== false) || 
-            (!isLargeScreen && step.enabledOnMobile !== false)
-        );
-    }, [allSteps, isLargeScreen]);
+        return allSteps.filter(step => (isTouch ? step.enabledOnMobile : step.enabledOnDesktop));
+    }, [allSteps, isTouch]);
 
     // Reset currentStep if it exceeds filtered steps length
     useEffect(() => {
@@ -293,8 +291,9 @@ export default function QuickStartOverlay({ onChangeOverlay, activeView = 'live'
             }
 
             if (selector) {
-                const element = document.querySelector(selector);
-                setTargetElement(element);
+                // Touch and desktop inputs are both mounted, so take the one that's displayed
+                const matches = [...document.querySelectorAll(selector)];
+                setTargetElement(matches.find((el) => el.getClientRects().length > 0) ?? null);
             } else {
                 setTargetElement(null);
             }

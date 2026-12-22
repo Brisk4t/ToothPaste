@@ -365,8 +365,9 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
     return (
         <div id="keyboard-container" className="bg-transparent text-white flex flex-col w-full items-center justify-center">
             {/* Keyboard Layouts - the spacing below lives here (not a space-y on the parent) so it
-                disappears with the layout; space-y ignores the `hidden` class and would leave a gap. */}
-            <div className={`flex flex-row justify-center space-x-8 mb-6 ${showKeyboard ? "" : "hidden"}`}>
+                disappears with the layout; space-y ignores the `hidden` class and would leave a gap.
+                Below lg even the main keys don't fit (and the toggle is hidden), so hide it all. */}
+            <div className={`flex flex-row justify-center space-x-8 mb-6 ${showKeyboard ? "max-lg:hidden" : "hidden"}`}>
                 
                 {/* TKL keys */}
                 <div className="flex flex-col space-y-2">
@@ -388,8 +389,8 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
                     ))}
                 </div>
 
-                {/* Cluster keys */}
-                <div className="flex flex-col space-y-2 hidden lg:block">
+                {/* Cluster keys - shown once the window fits them beside the main keys */}
+                <div className="flex flex-col space-y-2 hidden min-[1140px]:block">
                     {clusterKeys.map((row, rowIndex) => (
                         <div key={rowIndex} className="flex justify-center">
                             {row.map(({ eventCode, width, label }) => (
@@ -408,8 +409,8 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
                     ))}
                 </div>
 
-                {/* Numpad keys */}
-                <div className="flex flex-col space-y-2 hidden xl:block">
+                {/* Numpad keys - shown once the window fits all three sections */}
+                <div className="flex flex-col space-y-2 hidden min-[1400px]:block">
                     {numpadKeys.map((row, rowIndex) => (
                         <div key={rowIndex} className="flex justify-center">
                             {row.map(({ eventCode, width, label }) => (

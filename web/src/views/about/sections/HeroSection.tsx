@@ -170,7 +170,7 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
             }}
         >
             {/* Desktop */}
-            <div className="hidden xl:flex flex-col flex-1 min-h-0">
+            <div className="hidden desktop:xl:flex flex-col flex-1 min-h-0">
                 {/* Header tightens up on short viewports so the demo keeps most of the height */}
                 <div className="flex flex-row items-center justify-center gap-8 2xl:gap-12 flex-shrink-0 mt-4 [@media(max-height:760px)]:mt-1">
                     <div className="flex-shrink-0">
@@ -243,9 +243,9 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
                 </div>
             </div>
 
-            {/* Mobile - the live capture demo needs xl+ (KeyboardMouse itself is desktop-only), so just show the hero copy */}
+            {/* Mobile - the live capture demo needs an xl+ window and a mouse (KeyboardMouse is hidden on touch devices), so just show the hero copy */}
             {/* Spacing is viewport-relative (not fixed rem) so short phones / landscape don't overflow */}
-            <div className="w-full xl:hidden flex flex-col flex-1 justify-center min-h-0">
+            <div className="w-full desktop:xl:hidden flex flex-col flex-1 justify-center min-h-0">
                 <div className="max-w-2xl">
                     <div className="mb-[12vh]">
                         <Typography className="font-header text-5xl sm:text-6xl font-bold text-primary">ToothPaste</Typography>
