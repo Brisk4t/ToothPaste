@@ -15,6 +15,9 @@ import type {
 import { Typography } from "@material-tailwind/react";
 import { LeftButtonColumn, RightButtonColumn } from "./sharedComponents";
 import { IconToggleButton } from "../shared/buttons";
+import ComposePanel from "./ComposePanel";
+import { composeKeyLabel } from "../../services/inputHandlers/composition";
+import type { ComposeMode } from "../../services/inputHandlers/useComposeMode";
 import { ConnectionStatus } from "../../context/BLEContext";
 import {
     CursorArrowRaysIcon,
@@ -78,6 +81,7 @@ interface KeyboardMouseProps {
     sendMouseReport: (leftClick: number, rightClick: number, scrollDelta?: number) => void;
     isFullscreen?: boolean;
     onToggleFullscreen?: () => void; // Omit to leave out the fullscreen button
+    compose?: ComposeMode; // Omit to leave out compose mode
 }
 
 export default function KeyboardMouse({
@@ -109,6 +113,7 @@ export default function KeyboardMouse({
     sendMouseReport,
     isFullscreen = false,
     onToggleFullscreen,
+    compose,
 }: KeyboardMouseProps) {
     const StatusMessagesDisplay = () => {
         const messages: StatusMessage[] = [];
@@ -148,7 +153,7 @@ export default function KeyboardMouse({
         <div className={`touch:hidden flex flex-col flex-1 my-4 rounded-xl transition-all 
         border border-ash bg-ink
         focus-within:border-ash focus-within:bg-background 
-        relative group ${isFullscreen ? "mt-1 mb-2" : ""}`}>
+        relative group ${isFullscreen ? "mt-1 mb-2" : ""} ${compose ? "min-h-[344px]" : ""}`}> {/* Tall enough for the button columns */}
 
             <div className="absolute top-2 left-2 z-30">
                 <LeftButtonColumn status={status} sendEncrypted={sendEncrypted} />
@@ -179,9 +184,18 @@ export default function KeyboardMouse({
                     status={status}
                     sendEncrypted={sendEncrypted}
                     sendKeyboardShortcut={sendKeyboardShortcut}
+                    compose={compose && { active: compose.active, toggle: compose.toggle, keyLabel: composeKeyLabel(compose.composeKey) }}
                 />
             </div>
 
+            {/* The compose panel takes the place of the hint texts */}
+            {compose?.active && (
+                <div className="absolute inset-0 z-20 flex items-end justify-center py-2 px-14 pointer-events-none">
+                    <ComposePanel compose={compose} />
+                </div>
+            )}
+
+            {!compose?.active && (<>
             <Typography
                 type="h5"
                 className="flex items-center justify-center opacity-70 pointer-events-none select-none text-white py-4 px-14 whitespace-pre-wrap font-light font-header absolute inset-0 z-0 group-focus-within:hidden"
@@ -203,6 +217,7 @@ export default function KeyboardMouse({
             <div className="flex opacity-70 items-center justify-center pointer-events-none select-none text-white py-4 whitespace-pre-wrap absolute bottom-4 left-14 right-14 z-20 text-center flex-col gap-8">
                 <StatusMessagesDisplay />
             </div>
+            </>)}
             
             {/* Hidden input for event capture */}
             <input

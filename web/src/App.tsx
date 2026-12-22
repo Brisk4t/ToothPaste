@@ -55,6 +55,7 @@ function App() {
                     <LiveCapture
                         isFullscreen={isFullscreen}
                         onToggleFullscreen={() => setFullscreenRequested((prev) => !prev)}
+                        overlayOpen={activeOverlay !== null}
                     />
                 );
             case "about":
