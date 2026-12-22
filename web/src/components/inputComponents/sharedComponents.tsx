@@ -9,6 +9,7 @@ import {
     ArrowUpOnSquareStackIcon,
     CursorArrowRippleIcon,
     EllipsisVerticalIcon,
+    PencilSquareIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
 } from "@heroicons/react/24/outline";
@@ -422,6 +423,8 @@ interface RightButtonColumnProps {
     status: ConnectionStatus;
     sendEncrypted: SendEncrypted;
     sendKeyboardShortcut: (keySequence: string[]) => void;
+    // Desktop compose mode; omit to leave out its button
+    compose?: { active: boolean; toggle: () => void; keyLabel: string };
 }
 
 export function RightButtonColumn({
@@ -434,6 +437,7 @@ export function RightButtonColumn({
     status,
     sendEncrypted,
     sendKeyboardShortcut,
+    compose,
 }: RightButtonColumnProps) {
     const [isMenuOpen, setIsMenuOpen] = React.useState(false);
 
@@ -532,6 +536,18 @@ export function RightButtonColumn({
             <div>
                 <MouseJiggleButton />
             </div>
+            {compose && (
+                <div>
+                    <IconToggleButton
+                        title="Compose Mode"
+                        toggled={compose.active}
+                        onClick={compose.toggle}
+                        Icon={PencilSquareIcon}
+                        hoverText={`Compose Mode (${compose.keyLabel})`}
+                        connectionStatus={status}
+                    />
+                </div>
+            )}
             <div>
                 <ShortcutsMenuButton />
             </div>

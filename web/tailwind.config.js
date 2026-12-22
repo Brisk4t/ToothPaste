@@ -1,6 +1,7 @@
 // tailwind.config.js
 import { mtConfig } from "@material-tailwind/react";
 import { appColors } from "./src/styles/colors.ts";
+import { TOUCH_QUERY } from "./src/styles/inputMode.ts";
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -42,6 +43,12 @@ export default {
 
   // Material Tailwind Config
   plugins: [
+    // Input-mode variants: pick mouse/keyboard vs touch UI by the primary pointer, not window width.
+    // Use screen sizes (md:, xl:, ...) only for "does it fit" decisions.
+    function ({ addVariant }) {
+      addVariant('touch', `@media ${TOUCH_QUERY}`);
+      addVariant('desktop', `@media not all and ${TOUCH_QUERY}`);
+    },
     function ({ addComponents }) {
       addComponents({
         '.whybox': {

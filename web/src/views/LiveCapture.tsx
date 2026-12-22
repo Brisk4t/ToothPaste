@@ -3,13 +3,15 @@ import type { MouseEvent, PointerEvent, WheelEvent } from "react";
 
 import { Typography } from "@material-tailwind/react";
 import { CommandLineIcon } from "@heroicons/react/24/outline";
-import { BLEContext } from "../context/BLEContext";
+import { BLEContext, ConnectionStatus } from "../context/BLEContext";
 import { useSettings, SETTING_IDS } from "../context/SettingsContext";
 import Keyboard from "../components/Keyboard/Keyboard";
 import Touchpad from "../components/inputComponents/touchpad";
 import KeyboardMouse from "../components/inputComponents/keyboardMouse";
 import { LeftButtonColumn, RightButtonColumn } from "../components/inputComponents/sharedComponents";
 import { useInputController } from "../services/inputHandlers/liveCaptureHooks";
+import { useComposeMode } from "../services/inputHandlers/useComposeMode";
+import { useIsTouch } from "../services/useIsTouch";
 
 import { MouseHandler, BUTTON_PRESS, BUTTON_RELEASE } from "../services/inputHandlers/mouseHandler";
 import { keyboardHandler } from "../services/inputHandlers/keyboardHandler";
@@ -19,7 +21,13 @@ interface Point {
     y: number;
 }
 
-export default function LiveCapture() {
+interface LiveCaptureProps {
+    isFullscreen: boolean; // Navbar hidden, so give the capture area as much room as possible
+    onToggleFullscreen: () => void;
+    overlayOpen: boolean; // An overlay covers the page, so its keys aren't ours
+}
+
+export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayOpen }: LiveCaptureProps) {
     // Input controller hooks
     const {
         inputRef,
@@ -276,14 +284,28 @@ export default function LiveCapture() {
         keyboardHandler.sendKeyboardShortcut(keySequence, sendEncrypted);
     }
 
+    // Desktop compose mode (touch devices have their own composer in the touchpad)
+    const isTouch = useIsTouch();
+    const compose = useComposeMode({
+        inputRef,
+        enabled: !isTouch && !overlayOpen,
+        canSend: status === ConnectionStatus.ready,
+        onSend: sendKeyboardShortcut,
+    });
+
     return (
-        <div className="flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10">
-            <div className="hidden xl:block">
-                <Keyboard listenerRef={inputRef} deviceStatus={status}></Keyboard>
+        <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:px-2 md:pt-1 md:pb-0" : ""}`}>
+            <div className="touch:hidden">
+                <Keyboard
+                    listenerRef={inputRef}
+                    deviceStatus={status}
+                    showKeyboardToggle={!isFullscreen}
+                    slimHistory={isFullscreen}
+                />
             </div>
 
-            {/* Mobile Input Area - Visible only on small screens */}
-            <div className="xl:hidden flex flex-row mt-4 mb-1 rounded-lg transition-all border border-ash min-h-12 bg-ink focus-within:bg-background relative group opacity-50">
+            {/* Mobile Input Area - Visible only on touch devices */}
+            <div className="desktop:hidden flex flex-row mt-4 mb-1 rounded-lg transition-all border border-ash min-h-12 bg-ink focus-within:bg-background relative group opacity-50">
                 <Typography
                     type="h5"
                     className="flex items-center justify-center opacity-70 pointer-events-none select-none text-white p-4 whitespace-pre-wrap font-light absolute inset-0 z-0 group-focus-within:hidden"
@@ -364,7 +386,7 @@ export default function LiveCapture() {
                 </div> */}
             </div>
 
-            {/* Desktop Layout - Hidden on small screens */}
+            {/* Desktop Layout - Hidden on touch devices */}
             <KeyboardMouse
                 inputRef={inputRef}
                 handleKeyDown={handleKeyDown}
@@ -392,9 +414,12 @@ export default function LiveCapture() {
                 ctrlPressed={ctrlPressed}
                 sendKeyboardShortcut={sendKeyboardShortcut}
                 sendMouseReport={sendMouseReport}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={onToggleFullscreen}
+                compose={compose}
             />
 
-            {/* Mobile Touchpad Layout - Visible only on small screens */}
+            {/* Mobile Touchpad Layout - Visible only on touch devices */}
             <Touchpad
                 captureMouse={captureMouse}
                 commandPassthrough={commandPassthrough}

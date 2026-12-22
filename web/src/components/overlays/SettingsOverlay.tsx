@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Typography, Spinner, Button } from "@material-tailwind/react";
 import { ExclamationTriangleIcon, ArrowPathIcon, PencilIcon } from '@heroicons/react/24/outline';
 import { BLEContext, ConnectionStatus } from '../../context/BLEContext';
@@ -6,6 +7,9 @@ import { useSettings } from '../../context/SettingsContext';
 import type { DeviceSetting } from '../../context/SettingsContext';
 import { SettingDescriptor_Type } from '../../services/packetService/toothpacket/toothpacket_pb.js';
 import { createRenamePacket } from '../../services/packetService/packetFunctions';
+import { composeKeyLabel, isAllowedComposeKey } from '../../services/inputHandlers/composition';
+import { setComposeKey, useComposeKey } from '../../services/composeKey';
+import { useIsTouch } from '../../services/useIsTouch';
 
 interface SettingsOverlayProps {
     onChangeOverlay: (overlay: string | null) => void;
@@ -234,10 +238,72 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     );
 }
 
+// Heading with a thin line running to the right edge
+function GroupHeading({ name }: { name: string }) {
+    return (
+        <div className="flex items-center gap-3 mb-1">
+            <Typography className="text-dust font-header text-xs uppercase tracking-wider shrink-0">{name}</Typography>
+            <div className="h-0.5 flex-1 rounded-full bg-ash" />
+        </div>
+    );
+}
+
+// Compose key: click, then press the new key. Saved in this browser, not on the device.
+function ComposeKeyRow() {
+    const composeKey = useComposeKey();
+    const [listening, setListening] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+        if (!listening) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.code === "Escape") {
+            setListening(false);
+            setError(null);
+        }
+        else if (isAllowedComposeKey(e.code)) {
+            setComposeKey(e.code);
+            setListening(false);
+            setError(null);
+        }
+        else {
+            setError("Only F1-F24, Ctrl, Shift, Alt and Win / Cmd can be used.");
+        }
+    };
+
+    return (
+        <div className="py-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6">
+                <div className="min-w-0 flex flex-col gap-1">
+                    <Typography className="text-text font-header font-semibold">Compose key</Typography>
+                    <Typography className="text-dust text-sm font-body">
+                        Opens compose mode in Live Capture. A function key is no longer sent to the device; a modifier only counts when tapped by itself
+                    </Typography>
+                </div>
+                <button
+                    id="compose-key-button"
+                    aria-label={`Compose key: ${composeKeyLabel(composeKey)}. Click to change`}
+                    onClick={(e) => { e.currentTarget.focus(); setError(null); setListening(true); }}
+                    onKeyDown={handleKeyDown}
+                    onBlur={() => { setListening(false); setError(null); }}
+                    className={`shrink-0 min-w-36 rounded-md border px-3 py-1.5 bg-ink text-text font-body focus:outline-none ${listening ? "border-primary animate-pulse" : "border-ash hover:border-text"}`}
+                >
+                    {listening ? "Press a key..." : composeKeyLabel(composeKey)}
+                </button>
+            </div>
+            {error && (
+                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
+            )}
+        </div>
+    );
+}
+
 // Settings screen, built from the settings the connected device reports
 const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
     const { device, status } = useContext(BLEContext)!;
     const { settings, loadState, error, reload } = useSettings();
+    const isTouch = useIsTouch();
 
     // Close overlay if device disconnects
     useEffect(() => {
@@ -306,16 +372,20 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
 
                     {loadState === "ready" && groups.map((group) => (
                         <div key={group.name} className="mt-8 first:mt-2">
-                            {/* Heading with a thin line running to the right edge */}
-                            <div className="flex items-center gap-3 mb-1">
-                                <Typography className="text-dust font-header text-xs uppercase tracking-wider shrink-0">{group.name}</Typography>
-                                <div className="h-0.5 flex-1 rounded-full bg-ash" />
-                            </div>
+                            <GroupHeading name={group.name} />
                             {group.items.map((setting) => (
                                 <SettingRow key={setting.descriptor.id} setting={setting} />
                             ))}
                         </div>
                     ))}
+
+                    {/* The app's own settings, whatever the device supports; compose keys need a real keyboard */}
+                    {!isTouch && (
+                        <div className="mt-8">
+                            <GroupHeading name="This browser" />
+                            <ComposeKeyRow />
+                        </div>
+                    )}
 
                     {loadState === "ready" && actions.length > 0 && (
                         <div className="mt-8 border-t border-ash">

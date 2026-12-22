@@ -187,9 +187,11 @@ interface NavbarProps {
     onNavigate: (view: string) => void;
     activeView: string;
     activeOverlay: string | null;
+    // Hides the bar only; its auth overlay and error toasts still show
+    hidden?: boolean;
 }
 
-export default function Navbar({ onChangeOverlay, onNavigate, activeView, activeOverlay }: NavbarProps) {
+export default function Navbar({ onChangeOverlay, onNavigate, activeView, activeOverlay, hidden = false }: NavbarProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [showAuthOverlay, setShowAuthOverlay] = useState(false);
     const [authState, setAuthState] = useState<AuthState | null>(null);
@@ -240,7 +242,7 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
     }, [activeOverlay, status, onChangeOverlay]);
     return (
         <>
-        <div id="navbar" className="w-full bg-ink text-white">
+        <div id="navbar" className={`w-full bg-ink text-white ${hidden ? "hidden" : ""}`}>
             <ConnectionBanner onChangeOverlay={onChangeOverlay} />
             <div className="relative flex justify-between h-24 items-center px-4">
                 {/* Left: Logo */}
