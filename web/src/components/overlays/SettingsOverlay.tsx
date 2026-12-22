@@ -7,8 +7,8 @@ import { useSettings } from '../../context/SettingsContext';
 import type { DeviceSetting } from '../../context/SettingsContext';
 import { SettingDescriptor_Type } from '../../services/packetService/toothpacket/toothpacket_pb.js';
 import { createRenamePacket } from '../../services/packetService/packetFunctions';
-import { composeKeyLabel, isAllowedComposeKey } from '../../services/inputHandlers/composition';
-import { setComposeKey, useComposeKey } from '../../services/composeKey';
+import { composeKeyLabel } from '../../services/inputHandlers/composition';
+import { pauseKeyLabel, setComposeKey, setPauseKey, useComposeKey, usePauseKey } from '../../services/keyBindings';
 import { useIsTouch } from '../../services/useIsTouch';
 
 interface SettingsOverlayProps {
@@ -248,9 +248,15 @@ function GroupHeading({ name }: { name: string }) {
     );
 }
 
-// Compose key: click, then press the new key. Saved in this browser, not on the device.
-function ComposeKeyRow() {
-    const composeKey = useComposeKey();
+interface KeyBindingRowProps {
+    label: string;
+    description: string;
+    keyName: string; // Current key, readable
+    onPick: (code: string) => string | null; // Saves the key, or returns why it can't be used
+}
+
+// A key choice: click, then press the new key
+function KeyBindingRow({ label, description, keyName, onPick }: KeyBindingRowProps) {
     const [listening, setListening] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -258,44 +264,56 @@ function ComposeKeyRow() {
         if (!listening) return;
         e.preventDefault();
         e.stopPropagation();
-        if (e.code === "Escape") {
-            setListening(false);
-            setError(null);
-        }
-        else if (isAllowedComposeKey(e.code)) {
-            setComposeKey(e.code);
-            setListening(false);
-            setError(null);
-        }
-        else {
-            setError("Only F1-F24, Ctrl, Shift, Alt and Win / Cmd can be used.");
-        }
+        const refusal = e.code === "Escape" ? null : onPick(e.code); // Esc cancels
+        setError(refusal);
+        if (!refusal) setListening(false);
     };
 
     return (
-        <div className="py-4">
+        <div className="py-4 border-b border-ash last:border-b-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6">
                 <div className="min-w-0 flex flex-col gap-1">
-                    <Typography className="text-text font-header font-semibold">Compose key</Typography>
+                    <Typography className="text-text font-header font-semibold">{label}</Typography>
                     <Typography className="text-dust text-sm font-body">
-                        Opens compose mode in Live Capture. A function key is no longer sent to the device; a modifier only counts when tapped by itself
+                        {description}
                     </Typography>
                 </div>
                 <button
-                    id="compose-key-button"
-                    aria-label={`Compose key: ${composeKeyLabel(composeKey)}. Click to change`}
+                    aria-label={`${label}: ${keyName}. Click to change`}
                     onClick={(e) => { e.currentTarget.focus(); setError(null); setListening(true); }}
                     onKeyDown={handleKeyDown}
                     onBlur={() => { setListening(false); setError(null); }}
                     className={`shrink-0 min-w-36 rounded-md border px-3 py-1.5 bg-ink text-text font-body focus:outline-none ${listening ? "border-primary animate-pulse" : "border-ash hover:border-text"}`}
                 >
-                    {listening ? "Press a key..." : composeKeyLabel(composeKey)}
+                    {listening ? "Press a key..." : keyName}
                 </button>
             </div>
             {error && (
                 <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
             )}
         </div>
+    );
+}
+
+// Live capture's keys, saved in this browser rather than on the device
+function KeyBindings() {
+    const composeKey = useComposeKey();
+    const pauseKey = usePauseKey();
+    return (
+        <>
+            <KeyBindingRow
+                label="Compose key"
+                description="Opens compose mode in Live Capture. A function key is no longer sent to the device; a modifier only counts when tapped by itself"
+                keyName={composeKeyLabel(composeKey)}
+                onPick={setComposeKey}
+            />
+            <KeyBindingRow
+                label="Pause mouse key"
+                description="Hold it to move your own cursor without moving the device's, or double-tap it to lock your cursor in the capture area. While the mouse is captured, the key isn't sent to the device by itself"
+                keyName={pauseKeyLabel(pauseKey)}
+                onPick={setPauseKey}
+            />
+        </>
     );
 }
 
@@ -383,7 +401,7 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                     {!isTouch && (
                         <div className="mt-8">
                             <GroupHeading name="This browser" />
-                            <ComposeKeyRow />
+                            <KeyBindings />
                         </div>
                     )}
 
