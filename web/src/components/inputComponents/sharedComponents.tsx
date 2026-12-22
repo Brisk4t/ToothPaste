@@ -41,6 +41,15 @@ function SpeakerMinusIcon({ className }: { className?: string }) {
     return <SpeakerIcon className={className} symbolPath="M17.25 12h4.5" />;
 }
 
+// Cursor with a padlock, in the Heroicons outline style (it has no such icon)
+export function CursorLockIcon({ className }: { className?: string }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true" className={className}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l5 13.5 2.5-6L16.5 8 3 3ZM14.25 16v-1.75a2.25 2.25 0 0 1 4.5 0V16M13.25 16h6.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-.75.75h-6.5a.75.75 0 0 1-.75-.75v-3.5a.75.75 0 0 1 .75-.75Z" />
+        </svg>
+    );
+}
+
 // Shortcut definitions
 export const SHORTCUTS_MENU: KeySequenceButton[] = [
     { label: "Ctrl+A", keys: ["Control", "a"] },
@@ -416,6 +425,8 @@ export function LeftButtonColumn({ status, sendEncrypted }: LeftButtonColumnProp
 interface RightButtonColumnProps {
     captureMouse: boolean;
     setCaptureMouse: Dispatch<SetStateAction<boolean>>;
+    mouseLocked?: boolean; // Cursor lock is on
+    captureButtonOnly?: boolean; // Hide everything but the mouse capture button
     commandPassthrough: boolean;
     setCommandPassthrough: Dispatch<SetStateAction<boolean>>;
     jiggling: boolean;
@@ -430,6 +441,8 @@ interface RightButtonColumnProps {
 export function RightButtonColumn({
     captureMouse,
     setCaptureMouse,
+    mouseLocked = false,
+    captureButtonOnly = false,
     commandPassthrough,
     setCommandPassthrough,
     jiggling,
@@ -448,8 +461,9 @@ export function RightButtonColumn({
             <IconToggleButton
                 title="Enable / Disable mouse capture"
                 toggled={captureMouse}
+                toggledClass={mouseLocked ? "bg-primary text-white" : undefined}
                 onClick={handleToggle}
-                Icon={CursorArrowRaysIcon}
+                Icon={mouseLocked ? CursorLockIcon : CursorArrowRaysIcon}
                 hoverText="Enable / Disable mouse capture"
                 connectionStatus={status}
             />
@@ -504,6 +518,7 @@ export function RightButtonColumn({
                     <div
                         className="absolute right-0 top-12 rounded-lg z-50 w-48 max-h-80 overflow-y-auto p-2 border-2 border-ash"
                         style={{ scrollbarColor: "#555 transparent" }}
+                        onMouseDown={(e) => e.preventDefault()} // Keep focus on the capture input
                     >
                         <div className="flex flex-col gap-2">
                             {SHORTCUTS_MENU.map((shortcut, idx) => (
@@ -530,26 +545,28 @@ export function RightButtonColumn({
             <div>
                 <CaptureMouseButton />
             </div>
-            <div>
-                <CommandPassthroughButton />
-            </div>
-            <div>
-                <MouseJiggleButton />
-            </div>
-            {compose && (
+            <div className={`flex flex-col space-y-2 ${captureButtonOnly ? "invisible" : ""}`}>
                 <div>
-                    <IconToggleButton
-                        title="Compose Mode"
-                        toggled={compose.active}
-                        onClick={compose.toggle}
-                        Icon={PencilSquareIcon}
-                        hoverText={`Compose Mode (${compose.keyLabel})`}
-                        connectionStatus={status}
-                    />
+                    <CommandPassthroughButton />
                 </div>
-            )}
-            <div>
-                <ShortcutsMenuButton />
+                <div>
+                    <MouseJiggleButton />
+                </div>
+                {compose && (
+                    <div>
+                        <IconToggleButton
+                            title="Compose Mode"
+                            toggled={compose.active}
+                            onClick={compose.toggle}
+                            Icon={PencilSquareIcon}
+                            hoverText={`Compose Mode (${compose.keyLabel})`}
+                            connectionStatus={status}
+                        />
+                    </div>
+                )}
+                <div>
+                    <ShortcutsMenuButton />
+                </div>
             </div>
         </div>
     );

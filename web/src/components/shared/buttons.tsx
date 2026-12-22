@@ -244,6 +244,7 @@ export function ClickButtonGroup({ buttons, onButtonPress, onButtonRelease }: Cl
 interface IconToggleButtonProps {
     title: string;
     toggled: boolean;
+    toggledClass?: string;
     onClick: () => void;
     Icon?: ComponentType<{ className?: string }>;
     hoverText?: string;
@@ -259,6 +260,7 @@ interface IconToggleButtonProps {
 export function IconToggleButton({
     title, // Tooltip text
     toggled, // Set the button UI state
+    toggledClass = "bg-white text-ink", // Colors while toggled
     onClick, // Click handler
     Icon, // Icon component
     hoverText = "", // Text to show on hover
@@ -293,7 +295,7 @@ export function IconToggleButton({
             return `absolute ${positionClass} top-0 w-auto px-3 bg-white text-ink ${flexOrder}`;
         }
 
-        return `w-10 ${toggled ? "bg-white text-ink" : `${bgColor} text-text`}`;
+        return `w-10 ${toggled ? toggledClass : `${bgColor} text-text`}`;
     };
 
     return (

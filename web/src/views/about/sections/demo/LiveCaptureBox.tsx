@@ -192,7 +192,6 @@ export default function LiveCaptureBox({ value, onValueChange, onCursorDelta, on
                             onPointerCancel={onPointerCancel}
                             onPointerMove={onPointerMove}
                             onWheel={onWheel}
-                            ctrlPressed={ctrlPressed}
                             sendKeyboardShortcut={noopSendKeyboardShortcut}
                             sendMouseReport={noopSendMouseReport}
                         />

@@ -11,7 +11,11 @@ import KeyboardMouse from "../components/inputComponents/keyboardMouse";
 import { LeftButtonColumn, RightButtonColumn } from "../components/inputComponents/sharedComponents";
 import { useInputController } from "../services/inputHandlers/liveCaptureHooks";
 import { useComposeMode } from "../services/inputHandlers/useComposeMode";
+import { useMousePause } from "../services/inputHandlers/useMousePause";
+import { usePointerLock } from "../services/inputHandlers/usePointerLock";
+import { pauseKeyLabel } from "../services/keyBindings";
 import { useIsTouch } from "../services/useIsTouch";
+import { useVideoInput } from "../services/useVideoInput";
 
 import { MouseHandler, BUTTON_PRESS, BUTTON_RELEASE } from "../services/inputHandlers/mouseHandler";
 import { keyboardHandler } from "../services/inputHandlers/keyboardHandler";
@@ -31,11 +35,9 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
     // Input controller hooks
     const {
         inputRef,
-        ctrlPressed,
         commandPassthrough,
         setCommandPassthrough,
         handleKeyDown,
-        handleKeyUp,
         handlePaste,
         handleOnBeforeInput,
         handleCompositionStart,
@@ -126,11 +128,18 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
     function onPointerMove(e: PointerEvent<HTMLInputElement>) {
         if (!isFocused || !captureMouse) return; // Only capture when focused and enabled
 
+        // A locked cursor has no position, only movement
+        if (lockedRef.current) {
+            isMouseTracking.current = false; // Start fresh once unlocked
+            if (!pausedRef.current) mouseHandler.addMotion(e.movementX, e.movementY);
+            return;
+        }
+
         const rect = inputRef.current!.getBoundingClientRect();
         const inside =
             e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
 
-        if (!inside || ctrlPressed.current) {
+        if (!inside || pausedRef.current) {
             isMouseTracking.current = false;
             return;
         }
@@ -293,6 +302,29 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
         onSend: sendKeyboardShortcut,
     });
 
+    // Picture from a capture device, shown behind the desktop capture area
+    const video = useVideoInput(!isTouch);
+
+    // Holding the pause key lets the mouse move without sending it
+    const canCaptureMouse = captureMouse && !isTouch && !overlayOpen;
+    const { paused, held, pausedRef, pauseKey } = useMousePause({
+        inputRef,
+        enabled: canCaptureMouse && !compose.active,
+        onDoubleTap: () => toggleLock(),
+    });
+
+    // Opt-in: keep the cursor inside the capture area until the pause key is double-tapped again.
+    // Holding the key, or using one of the panels, frees the cursor in the meantime. Clicking
+    // outside the capture area ends the lock.
+    const { lockOn, locked, lockedRef, toggle: toggleLock } = usePointerLock({
+        targetRef: inputRef,
+        enabled: canCaptureMouse,
+        focused: isFocused,
+        keyHeld: held,
+        panelOpen: compose.active || video.menuOpen,
+        onEscape: () => keyboardHandler.sendKeyCode("Escape", [], sendEncrypted),
+    });
+
     return (
         <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:px-2 md:pt-1 md:pb-0" : ""}`}>
             <div className="touch:hidden">
@@ -390,7 +422,6 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
             <KeyboardMouse
                 inputRef={inputRef}
                 handleKeyDown={handleKeyDown}
-                handleKeyUp={handleKeyUp}
                 handlePaste={handlePaste}
                 handleOnBeforeInput={handleOnBeforeInput}
                 handleCompositionStart={handleCompositionStart}
@@ -411,12 +442,16 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
                 onPointerCancel={onPointerCancel}
                 onPointerMove={onPointerMove}
                 onWheel={onWheel}
-                ctrlPressed={ctrlPressed}
                 sendKeyboardShortcut={sendKeyboardShortcut}
                 sendMouseReport={sendMouseReport}
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={onToggleFullscreen}
                 compose={compose}
+                video={video}
+                mousePaused={paused}
+                mouseLocked={lockOn}
+                cursorHeld={locked}
+                pauseKeyName={pauseKeyLabel(pauseKey)}
             />
 
             {/* Mobile Touchpad Layout - Visible only on touch devices */}

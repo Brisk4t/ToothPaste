@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { useComposeKey } from '../composeKey';
+import { useComposeKey } from '../keyBindings';
 import { DOUBLE_ENTER_MS, EMPTY_COMPOSITION, isModifierCode, keysFromEvent, pressKeys, settleEnter } from './composition';
 import type { Composition } from './composition';
 
