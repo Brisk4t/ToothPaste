@@ -70,6 +70,7 @@ void DeviceServerCallbacks::onDisconnect(BLEServer* bluServer, ble_gap_conn_desc
   ConnRole role = connRemove(desc->conn_handle);
 
   if (role == CONN_ACTIVE) {
+    releaseHeldKeys();
     bleConnectionGeneration++;
     decryptFailedNotified = false; // re-arm the per-connection DECRYPT_FAILED throttle
     if (manualDisconnect) {

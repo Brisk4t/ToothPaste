@@ -13,7 +13,9 @@ import { useInputController } from "../services/inputHandlers/liveCaptureHooks";
 import { useComposeMode } from "../services/inputHandlers/useComposeMode";
 import { useMousePause } from "../services/inputHandlers/useMousePause";
 import { usePointerLock } from "../services/inputHandlers/usePointerLock";
-import { pauseKeyLabel } from "../services/keyBindings";
+import { useHeldKeys } from "../services/inputHandlers/useHeldKeys";
+import { pauseKeyFromCode, pauseKeyLabel } from "../services/keyBindings";
+import { supportsHeldKeys } from "../services/packetService/packetFunctions";
 import { useIsTouch } from "../services/useIsTouch";
 import { useVideoInput } from "../services/useVideoInput";
 
@@ -52,7 +54,7 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
     const mobileInputRef = useRef<HTMLInputElement | null>(null); // Ref for mobile input
 
     // Contexts
-    const { status, sendEncrypted } = useContext(BLEContext)!;
+    const { status, sendEncrypted, firmwareVersion } = useContext(BLEContext)!;
 
     // Mouse Vars
     const mouseStartPos = useRef<Point | null>(null);
@@ -325,6 +327,16 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
         onEscape: () => keyboardHandler.sendKeyCode("Escape", [], sendEncrypted),
     });
 
+    // Hold keys down on the device for as long as they're held here
+    const holdKey = useHeldKeys({
+        inputRef,
+        enabled: !isTouch && status === ConnectionStatus.ready && !!firmwareVersion && supportsHeldKeys(firmwareVersion),
+        suspended: compose.active || overlayOpen,
+        commandPassthrough,
+        isLocalKey: (code) => code === compose.composeKey || (canCaptureMouse && pauseKeyFromCode(code) === pauseKey),
+        sendEncrypted,
+    });
+
     return (
         <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:px-2 md:pt-1 md:pb-0" : ""}`}>
             <div className="touch:hidden">
@@ -421,7 +433,7 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
             {/* Desktop Layout - Hidden on touch devices */}
             <KeyboardMouse
                 inputRef={inputRef}
-                handleKeyDown={handleKeyDown}
+                handleKeyDown={(e) => { if (!holdKey(e)) handleKeyDown(e); }}
                 handlePaste={handlePaste}
                 handleOnBeforeInput={handleOnBeforeInput}
                 handleCompositionStart={handleCompositionStart}

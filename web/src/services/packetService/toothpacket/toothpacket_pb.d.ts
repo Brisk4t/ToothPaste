@@ -187,6 +187,12 @@ export declare type EncryptedData = Message<"toothpaste.EncryptedData"> & {
      */
     value: SettingsRequest;
     case: "settingsRequest";
+  } | {
+    /**
+     * @generated from field: toothpaste.HeldKeysPacket heldKeysPacket = 10;
+     */
+    value: HeldKeysPacket;
+    case: "heldKeysPacket";
   } | { case: undefined; value?: undefined };
 };
 
@@ -236,6 +242,11 @@ export enum EncryptedData_PacketType {
    * @generated from enum value: SETTINGS = 6;
    */
   SETTINGS = 6,
+
+  /**
+   * @generated from enum value: HELD_KEYS = 7;
+   */
+  HELD_KEYS = 7,
 }
 
 /**
@@ -835,6 +846,35 @@ export declare type KeycodePacket = Message<"toothpaste.KeycodePacket"> & {
  * Use `create(KeycodePacketSchema)` to create a new message.
  */
 export declare const KeycodePacketSchema: GenMessage<KeycodePacket>;
+
+/**
+ * Every key held down right now, replacing the set sent before it (empty releases all).
+ * While any are held, repeat the packet at least every 500 ms: the device lets go of them
+ * when it hears nothing for a second, so a lost packet or connection can't leave a key stuck.
+ *
+ * @generated from message toothpaste.HeldKeysPacket
+ */
+export declare type HeldKeysPacket = Message<"toothpaste.HeldKeysPacket"> & {
+  /**
+   * 14 max (8 modifiers + 6 keys), same codes as KeycodePacket, oldest first
+   *
+   * @generated from field: bytes keys = 1;
+   */
+  keys: Uint8Array;
+
+  /**
+   * take Shift from what the last key's character needs, not from the held Shift keys
+   *
+   * @generated from field: bool shiftFromLast = 2;
+   */
+  shiftFromLast: boolean;
+};
+
+/**
+ * Describes the message toothpaste.HeldKeysPacket.
+ * Use `create(HeldKeysPacketSchema)` to create a new message.
+ */
+export declare const HeldKeysPacketSchema: GenMessage<HeldKeysPacket>;
 
 /**
  * Represents a single unit of mouse movement

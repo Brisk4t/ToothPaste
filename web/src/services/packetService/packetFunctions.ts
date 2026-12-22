@@ -153,6 +153,17 @@ export function createKeyCodePacket(keycode: Uint8Array): EncryptedData {
     return encryptedPacket;
 }
 
+// Return an EncryptedData packet listing every key held down right now (none releases all)
+export function createHeldKeysPacket(keys: number[], shiftFromLast: boolean): EncryptedData {
+    return create(ToothPacketPB.EncryptedDataSchema, {
+        packetType: ToothPacketPB.EncryptedData_PacketType.HELD_KEYS,
+        packetData: {
+            case: "heldKeysPacket",
+            value: create(ToothPacketPB.HeldKeysPacketSchema, { keys: new Uint8Array(keys), shiftFromLast }),
+        },
+    });
+}
+
 // Return an EncryptedData packet containing a RenamePacket
 export function createRenamePacket(newName: string): EncryptedData {
     const renamePacket = create(ToothPacketPB.RenamePacketSchema, {});
@@ -306,6 +317,13 @@ export const VERIFY_MIN_FIRMWARE_VERSION = "0.10.0";
  */
 export function supportsVerify(firmwareVersion: string): boolean {
     return isVersionCompatible(firmwareVersion, [`${VERIFY_MIN_FIRMWARE_VERSION}^`]);
+}
+
+// First firmware version that can hold keys down; older firmware only taps them
+export const HELD_KEYS_MIN_FIRMWARE_VERSION = "0.13.0";
+
+export function supportsHeldKeys(firmwareVersion: string): boolean {
+    return isVersionCompatible(firmwareVersion, [`${HELD_KEYS_MIN_FIRMWARE_VERSION}^`]);
 }
 
 /**

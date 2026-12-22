@@ -204,7 +204,7 @@ export function useInputController() {
                 return true;
             
             case "Control":
-                return true; // Never sent on its own
+                return true; // Not tapped on its own (useHeldKeys holds it when shortcuts are captured)
 
             default:
                 return (keyboardHandler.sendKeyCode(e.key, [], sendEncrypted));
