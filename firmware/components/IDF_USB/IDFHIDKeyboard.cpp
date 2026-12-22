@@ -36,12 +36,12 @@ void IDFHIDKeyboard::begin(const uint8_t *layout) {
 void IDFHIDKeyboard::end() {}
 
 
-void IDFHIDKeyboard::sendReport(KeyReport *keys) {
+bool IDFHIDKeyboard::sendReport(KeyReport *keys) {
   hid_keyboard_report_t report;
   report.reserved = 0;
   report.modifier = keys->modifiers;
   memcpy(report.keycode, keys->keys, 6);
-  SendReport(HID_REPORT_ID_KEYBOARD, &report, sizeof(report));
+  return SendReport(HID_REPORT_ID_KEYBOARD, &report, sizeof(report));
 }
 
 void IDFHIDKeyboard::setShiftKeyReports(bool set) {
@@ -197,42 +197,72 @@ size_t IDFHIDKeyboard::write(const uint8_t *buffer, size_t size) {
   return n;
 }
 
+// Turn a key code (ASCII, 0x80+ modifier or 0x88+ non-printing key) into its HID usage, 0 if it has
+// none. Modifier keys are added to modifiers; those a character needs go to impliedModifiers.
+uint8_t IDFHIDKeyboard::decodeKey(uint8_t code, uint8_t &modifiers, uint8_t &impliedModifiers) {
+  if (code >= 0x88) {  // Non-printing key (not a modifier)
+    return code - 0x88;
+  }
+  if (code >= 0x80) {  // Modifier key
+    modifiers |= (1 << (code - 0x80));
+    return 0;
+  }
+
+  uint8_t k = _asciimap[code];  // Printing key (ASCII 0..127)
+  if ((k & SHIFT) == SHIFT) {
+    impliedModifiers |= 0x02;  // Left shift modifier
+    k &= ~SHIFT;
+  }
+  if ((k & ALT_GR) == ALT_GR) {
+    impliedModifiers |= 0x40;  // Right Alt
+    k &= ~ALT_GR;
+  }
+  return (k == ISO_REPLACEMENT) ? ISO_KEY : k;
+}
+
+// Press a combination of up to 6 keys
 size_t IDFHIDKeyboard::sendKeycode(uint8_t* encodedKeys, uint8_t numKeys) {
-  customReport.modifiers = 0;
-  customReport.reserved = 0;
-  memset(customReport.keys, 0, 6);
-  
+  customReport = {};
   uint8_t keyIndex = 0;
-  
-  for (uint8_t i = 0; i < 6 && keyIndex < 6; i++) {
-    uint8_t k = encodedKeys[i];
-    
-    if (k >= 0x88) {  // Non-printing key (not a modifier)
-      k = k - 0x88;
+
+  for (uint8_t i = 0; i < 6 && i < numKeys; i++) {
+    uint8_t k = decodeKey(encodedKeys[i], customReport.modifiers, customReport.modifiers);
+    if (k) {
       customReport.keys[keyIndex++] = k;
-    } else if (k >= 0x80) {  // Modifier key
-      customReport.modifiers |= (1 << (k - 0x80));
-      // Don't increment keyIndex - modifiers go in the modifier byte
-    } else {  // Printing key (ASCII 0..127)
-      k = _asciimap[k];
-      if (k) {  // Valid key mapping exists
-        if ((k & SHIFT) == SHIFT) {  // Needs shift
-          customReport.modifiers |= 0x02;  // Left shift modifier
-          k &= ~SHIFT;
-        }
-        if ((k & ALT_GR) == ALT_GR) {  // Needs AltGr
-          customReport.modifiers |= 0x40;  // Right Alt
-          k &= ~ALT_GR;
-        }
-        if (k == ISO_REPLACEMENT) {
-          k = ISO_KEY;
-        }
-        customReport.keys[keyIndex++] = k;
-      }
     }
   }
-  
+
   sendReport(&customReport);
   return 0;
 }
 
+bool IDFHIDKeyboard::hold(const uint8_t *encodedKeys, uint8_t numKeys, bool shiftFromLast) {
+  heldReport = {};
+  uint8_t keyIndex = 0;
+  uint8_t implied = 0;  // What the last key's character needs
+
+  for (uint8_t i = 0; i < numKeys; i++) {
+    uint8_t keyImplied = 0;
+    uint8_t k = decodeKey(encodedKeys[i], heldReport.modifiers, keyImplied);
+    if (k && keyIndex < 6) {
+      heldReport.keys[keyIndex++] = k;
+      implied = keyImplied;
+    }
+  }
+
+  // Only the newest key decides: keys pressed before it have been typed already, and fast
+  // typing overlaps them ("He" must not come out as "HE")
+  if (shiftFromLast) {
+    heldReport.modifiers = (heldReport.modifiers & ~0x22) | implied;
+  }
+  return sendHeld();
+}
+
+bool IDFHIDKeyboard::sendHeld() {
+  return sendReport(&heldReport);
+}
+
+bool IDFHIDKeyboard::isHolding() const {
+  static const KeyReport none = {};
+  return memcmp(&heldReport, &none, sizeof(none)) != 0;
+}

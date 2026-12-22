@@ -12,13 +12,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'ToothPaste.png', 'ToothPaste.svg', 'ToothPaste.glb', 'ToothPaste_GLB.glb'],
+      includeAssets: ['favicon.ico', 'ToothPaste.png', 'icon-192.png', 'icon-512.png', 'ToothPaste.svg', 'ToothPaste.glb', 'ToothPaste_GLB.glb'],
       manifest: {
-        name: 'ToothPaste Copy-Paste Web Application',
-        short_name: 'ToothPaste App',
+        name: 'ToothPaste',
+        short_name: 'ToothPaste',
         description: 'Wireless clipboard synchronization via Bluetooth Low Energy',
         theme_color: '#000000',
-        background_color: '#ffffff',
+        background_color: '#000000',
         display: 'standalone',
         display_override: ['standalone', 'window-controls-overlay'],
         orientation: 'any',
@@ -29,16 +29,16 @@ export default defineConfig({
             src: 'ToothPaste.ico',
             sizes: '64x64 32x32 24x24 16x16',
             type: 'image/x-icon',
-            purpose: 'any maskable'
+            purpose: 'any'
           },
           {
-            src: 'ToothPaste.png',
+            src: 'icon-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any maskable'
           },
           {
-            src: 'ToothPaste.png',
+            src: 'icon-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'

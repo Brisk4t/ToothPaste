@@ -141,9 +141,11 @@ interface KeyboardProps {
     deviceStatus: ConnectionStatus;
     // Whether to show the "Keyboard" button that toggles the on-screen keyboard layout.
     showKeyboardToggle?: boolean;
+    // Shrink the command history line to a thin strip.
+    slimHistory?: boolean;
 }
 
-const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: KeyboardProps) => {
+const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true, slimHistory = false }: KeyboardProps) => {
     const [activeKeys, setActiveKeys] = useState<Set<string>>(new Set());
     const [history, setHistory] = useState<HistoryEntry[]>([]);
     const timeoutsRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
@@ -365,8 +367,9 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
     return (
         <div id="keyboard-container" className="bg-transparent text-white flex flex-col w-full items-center justify-center">
             {/* Keyboard Layouts - the spacing below lives here (not a space-y on the parent) so it
-                disappears with the layout; space-y ignores the `hidden` class and would leave a gap. */}
-            <div className={`flex flex-row justify-center space-x-8 mb-6 ${showKeyboard ? "" : "hidden"}`}>
+                disappears with the layout; space-y ignores the `hidden` class and would leave a gap.
+                Below lg even the main keys don't fit (and the toggle is hidden), so hide it all. */}
+            <div className={`flex flex-row justify-center space-x-8 mb-6 ${showKeyboard ? "max-lg:hidden" : "hidden"}`}>
                 
                 {/* TKL keys */}
                 <div className="flex flex-col space-y-2">
@@ -388,8 +391,8 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
                     ))}
                 </div>
 
-                {/* Cluster keys */}
-                <div className="flex flex-col space-y-2 hidden lg:block">
+                {/* Cluster keys - shown once the window fits them beside the main keys */}
+                <div className="flex flex-col space-y-2 hidden min-[1140px]:block">
                     {clusterKeys.map((row, rowIndex) => (
                         <div key={rowIndex} className="flex justify-center">
                             {row.map(({ eventCode, width, label }) => (
@@ -408,8 +411,8 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
                     ))}
                 </div>
 
-                {/* Numpad keys */}
-                <div className="flex flex-col space-y-2 hidden xl:block">
+                {/* Numpad keys - shown once the window fits all three sections */}
+                <div className="flex flex-col space-y-2 hidden min-[1400px]:block">
                     {numpadKeys.map((row, rowIndex) => (
                         <div key={rowIndex} className="flex justify-center">
                             {row.map(({ eventCode, width, label }) => (
@@ -430,14 +433,14 @@ const Keyboard = ({ listenerRef, deviceStatus, showKeyboardToggle = true }: Keyb
             </div>
 
             {/* Command History Container Styling */}
-            <div className="rounded-lg bg-ink px-2 py-2 min-h-12 w-full max-w-full overflow-x-hidden">
+            <div className={`rounded-lg bg-ink px-2 w-full max-w-full overflow-x-hidden ${slimHistory ? "py-1 min-h-6" : "py-2 min-h-12"}`}>
                 {/* Command History Container Function */}
                 <div className="flex flex-nowrap space-x-2">
                     {showKeyboardToggle && <ShowKeyboardButton/>}
                     {history.map((entry) => (
                         <div
                             key={entry.id}
-                            className={`px-2 py-1 flex items-center justify-center text-sm font-bold rounded ${backgroundColor} animate-fadeout`}
+                            className={`px-2 flex items-center justify-center font-bold rounded ${slimHistory ? "text-xs" : "py-1 text-sm"} ${backgroundColor} animate-fadeout`}
                             style={{ animationDuration: `${HISTORY_DURATION}ms` }}
                         >
                             {entry.key}

@@ -10,6 +10,7 @@ const breakpoints = {
   xl: parseInt(fullConfig.theme.screens.xl),
 };
 
+// Window width only: use it for layout, and useIsTouch for phone vs desktop behaviour
 export const useBreakpoint = () => {
   const [width, setWidth] = useState(window.innerWidth);
 
@@ -21,8 +22,7 @@ export const useBreakpoint = () => {
 
   return {
     width,
-    isMobile: width < breakpoints.xl,
-    isDesktop: width >= breakpoints.xl,
+    isWide: width >= breakpoints.xl,
     breakpoints,
   };
 };

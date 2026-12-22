@@ -9,6 +9,7 @@ import {
     ArrowUpOnSquareStackIcon,
     CursorArrowRippleIcon,
     EllipsisVerticalIcon,
+    PencilSquareIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
 } from "@heroicons/react/24/outline";
@@ -415,6 +416,8 @@ export function LeftButtonColumn({ status, sendEncrypted }: LeftButtonColumnProp
 interface RightButtonColumnProps {
     captureMouse: boolean;
     setCaptureMouse: Dispatch<SetStateAction<boolean>>;
+    mouseLocked?: boolean; // Cursor lock is on
+    captureButtonOnly?: boolean; // Hide everything but the mouse capture button
     commandPassthrough: boolean;
     setCommandPassthrough: Dispatch<SetStateAction<boolean>>;
     jiggling: boolean;
@@ -422,11 +425,15 @@ interface RightButtonColumnProps {
     status: ConnectionStatus;
     sendEncrypted: SendEncrypted;
     sendKeyboardShortcut: (keySequence: string[]) => void;
+    // Desktop compose mode; omit to leave out its button
+    compose?: { active: boolean; toggle: () => void; keyLabel: string };
 }
 
 export function RightButtonColumn({
     captureMouse,
     setCaptureMouse,
+    mouseLocked = false,
+    captureButtonOnly = false,
     commandPassthrough,
     setCommandPassthrough,
     jiggling,
@@ -434,6 +441,7 @@ export function RightButtonColumn({
     status,
     sendEncrypted,
     sendKeyboardShortcut,
+    compose,
 }: RightButtonColumnProps) {
     const [isMenuOpen, setIsMenuOpen] = React.useState(false);
 
@@ -444,6 +452,7 @@ export function RightButtonColumn({
             <IconToggleButton
                 title="Enable / Disable mouse capture"
                 toggled={captureMouse}
+                toggledClass={mouseLocked ? "bg-primary text-white" : undefined}
                 onClick={handleToggle}
                 Icon={CursorArrowRaysIcon}
                 hoverText="Enable / Disable mouse capture"
@@ -500,6 +509,7 @@ export function RightButtonColumn({
                     <div
                         className="absolute right-0 top-12 rounded-lg z-50 w-48 max-h-80 overflow-y-auto p-2 border-2 border-ash"
                         style={{ scrollbarColor: "#555 transparent" }}
+                        onMouseDown={(e) => e.preventDefault()} // Keep focus on the capture input
                     >
                         <div className="flex flex-col gap-2">
                             {SHORTCUTS_MENU.map((shortcut, idx) => (
@@ -526,14 +536,28 @@ export function RightButtonColumn({
             <div>
                 <CaptureMouseButton />
             </div>
-            <div>
-                <CommandPassthroughButton />
-            </div>
-            <div>
-                <MouseJiggleButton />
-            </div>
-            <div>
-                <ShortcutsMenuButton />
+            <div className={`flex flex-col space-y-2 ${captureButtonOnly ? "invisible" : ""}`}>
+                <div>
+                    <CommandPassthroughButton />
+                </div>
+                <div>
+                    <MouseJiggleButton />
+                </div>
+                {compose && (
+                    <div>
+                        <IconToggleButton
+                            title="Compose Mode"
+                            toggled={compose.active}
+                            onClick={compose.toggle}
+                            Icon={PencilSquareIcon}
+                            hoverText={`Compose Mode (${compose.keyLabel})`}
+                            connectionStatus={status}
+                        />
+                    </div>
+                )}
+                <div>
+                    <ShortcutsMenuButton />
+                </div>
             </div>
         </div>
     );

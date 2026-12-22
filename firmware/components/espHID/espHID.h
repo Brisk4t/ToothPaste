@@ -23,7 +23,9 @@ void sendString(const char *str, uint8_t stringLen, bool slowMode);
 void sendStringDelay(void *arg, int delay);
 
 // Keycode Functions
-void sendKeycode(uint8_t* keys, bool slowMode, bool autoRelease);
+void sendKeycode(uint8_t* keys, bool slowMode);                // tap: press and release
+void setHeldKeys(const toothpaste_HeldKeysPacket& packet);     // hold exactly these keys; call from the packet task only
+void releaseHeldKeys();                                        // let go of held keys (e.g. connection lost); any task
 bool keycodePacketCallback(pb_istream_t *stream, const pb_field_t *field, void **arg);
 
 void stringTest();

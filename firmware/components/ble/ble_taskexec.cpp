@@ -58,7 +58,15 @@ void decryptSendString(toothpaste_DataPacket* packet, SecureSession* session)
       char hexbuf[19];
       for (int i = 0; i < 6; i++) snprintf(hexbuf + i*3, 4, "%02X ", kc.code.bytes[i]);
       ESP_LOGD(TAG, "KEYCODE   decrypt=%lldus  slow=%d  codes=%s", decryptUs, packet->slowMode, hexbuf);
-      sendKeycode(kc.code.bytes, packet->slowMode, true);
+      sendKeycode(kc.code.bytes, packet->slowMode);
+      break;
+    }
+
+    case toothpaste_EncryptedData_heldKeysPacket_tag:
+    {
+      auto& hk = decrypted.packetData.heldKeysPacket;
+      ESP_LOGD(TAG, "HELD KEYS decrypt=%lldus  count=%u", decryptUs, hk.keys.size);
+      setHeldKeys(hk);
       break;
     }
 
@@ -197,6 +205,7 @@ static void handleCandidatePacket(toothpaste_DataPacket* packet, uint16_t conn, 
   }
 
   uint16_t old = connTakeOver(conn);
+  releaseHeldKeys();
   bleConnectionGeneration++;     // stales any code pairing of the old connection
   decryptFailedNotified = false; // new connection, re-arm the DECRYPT_FAILED throttle
   if (old != BLE_HS_CONN_HANDLE_NONE) {

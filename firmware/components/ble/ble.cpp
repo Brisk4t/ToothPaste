@@ -111,6 +111,7 @@ static void onDisconnect(uint16_t handle)
   ConnRole role = connRemove(handle);
 
   if (role == CONN_ACTIVE) {
+    releaseHeldKeys();
     bleConnectionGeneration++;
     decryptFailedNotified = false; // re-arm the per-connection DECRYPT_FAILED throttle
     if (manualDisconnect) {

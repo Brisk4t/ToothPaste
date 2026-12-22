@@ -15,10 +15,15 @@ import GridBackground from './components/shared/GridBackground';
 import { ECDHProvider } from "./context/ECDHContext";
 import { DuckyscriptProvider } from "./context/DuckyscriptContext";
 import About from "./views/about/About";
+import { useIsTouch } from "./services/useIsTouch";
 
 function App() {
     const [activeView, setActiveView] = useState("live"); // control view here
     const [activeOverlay, setActiveOverlay] = useState<string | null>(null); // 'ecdh', 'pairing', etc.
+    const [fullscreenRequested, setFullscreenRequested] = useState(false);
+    const isTouch = useIsTouch();
+    // Only the desktop live capture area has the button to leave fullscreen, so never apply it elsewhere
+    const isFullscreen = fullscreenRequested && activeView === "live" && !isTouch;
     const [overlayProps, setOverlayProps] = useState<Record<string, unknown>>({});
 
     // Each overlay component only actually consumes a subset of what's spread below
@@ -46,7 +51,13 @@ function App() {
             case "paste":
                 return <BulkSend />;
             case "live":
-                return <LiveCapture />;
+                return (
+                    <LiveCapture
+                        isFullscreen={isFullscreen}
+                        onToggleFullscreen={() => setFullscreenRequested((prev) => !prev)}
+                        overlayOpen={activeOverlay !== null}
+                    />
+                );
             case "about":
                 return <About />;
             default:
@@ -66,6 +77,7 @@ function App() {
               onChangeOverlay={setActiveOverlay}
               activeOverlay={activeOverlay}
               activeView={activeView}
+              hidden={isFullscreen}
             />
 
             {/* Main content area - middle layer */}

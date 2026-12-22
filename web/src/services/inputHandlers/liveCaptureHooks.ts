@@ -15,7 +15,6 @@ export function useInputController() {
     // Text input handler variables
     const DEBOUNCE_INTERVAL_MS = 20; // Interval to wait before sending input data
     const inputRef = useRef<HTMLInputElement | null>(null); // The input DOM element reference
-    const ctrlPressed = useRef(false); // Flag to indicate if Ctrl is pressed
     const debounceTimeout = useRef<ReturnType<typeof setTimeout> | null>(null); // Holds the promise to send the buffer data after DEBOUNCE_INTERVAL_MS
     const specialEvents = useRef<string[]>([]); // store special keys pressed but not modifying buffer
     const [commandPassthrough, setCommandPassthrough] = useState(false);
@@ -205,21 +204,12 @@ export function useInputController() {
                 return true;
             
             case "Control":
-                ctrlPressed.current = true;
-                return true;
+                return true; // Not tapped on its own (useHeldKeys holds it when shortcuts are captured)
 
             default:
                 return (keyboardHandler.sendKeyCode(e.key, [], sendEncrypted));
         }
     }
-
-
-    // When a key is released
-    const handleKeyUp = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Control") {
-            ctrlPressed.current = false;
-        }
-    };
 
 
     // Handle paste events (append pasted text to buffer)
@@ -291,11 +281,9 @@ export function useInputController() {
     
     return {
         inputRef,
-        ctrlPressed,
         commandPassthrough,
         setCommandPassthrough,
         handleKeyDown,
-        handleKeyUp,
         handlePaste,
         handleOnBeforeInput,
         handleCompositionStart,

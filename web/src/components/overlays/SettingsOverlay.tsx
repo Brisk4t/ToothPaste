@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Typography, Spinner, Button } from "@material-tailwind/react";
 import { ExclamationTriangleIcon, ArrowPathIcon, PencilIcon } from '@heroicons/react/24/outline';
 import { BLEContext, ConnectionStatus } from '../../context/BLEContext';
@@ -6,6 +7,9 @@ import { useSettings } from '../../context/SettingsContext';
 import type { DeviceSetting } from '../../context/SettingsContext';
 import { SettingDescriptor_Type } from '../../services/packetService/toothpacket/toothpacket_pb.js';
 import { createRenamePacket } from '../../services/packetService/packetFunctions';
+import { composeKeyLabel } from '../../services/inputHandlers/composition';
+import { pauseKeyLabel, setComposeKey, setPauseKey, useComposeKey, usePauseKey } from '../../services/keyBindings';
+import { useIsTouch } from '../../services/useIsTouch';
 
 interface SettingsOverlayProps {
     onChangeOverlay: (overlay: string | null) => void;
@@ -234,10 +238,90 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     );
 }
 
+// Heading with a thin line running to the right edge
+function GroupHeading({ name }: { name: string }) {
+    return (
+        <div className="flex items-center gap-3 mb-1">
+            <Typography className="text-dust font-header text-xs uppercase tracking-wider shrink-0">{name}</Typography>
+            <div className="h-0.5 flex-1 rounded-full bg-ash" />
+        </div>
+    );
+}
+
+interface KeyBindingRowProps {
+    label: string;
+    description: string;
+    keyName: string; // Current key, readable
+    onPick: (code: string) => string | null; // Saves the key, or returns why it can't be used
+}
+
+// A key choice: click, then press the new key
+function KeyBindingRow({ label, description, keyName, onPick }: KeyBindingRowProps) {
+    const [listening, setListening] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+        if (!listening) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const refusal = e.code === "Escape" ? null : onPick(e.code); // Esc cancels
+        setError(refusal);
+        if (!refusal) setListening(false);
+    };
+
+    return (
+        <div className="py-4 border-b border-ash last:border-b-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6">
+                <div className="min-w-0 flex flex-col gap-1">
+                    <Typography className="text-text font-header font-semibold">{label}</Typography>
+                    <Typography className="text-dust text-sm font-body">
+                        {description}
+                    </Typography>
+                </div>
+                <button
+                    aria-label={`${label}: ${keyName}. Click to change`}
+                    onClick={(e) => { e.currentTarget.focus(); setError(null); setListening(true); }}
+                    onKeyDown={handleKeyDown}
+                    onBlur={() => { setListening(false); setError(null); }}
+                    className={`shrink-0 min-w-36 rounded-md border px-3 py-1.5 bg-ink text-text font-body focus:outline-none ${listening ? "border-primary animate-pulse" : "border-ash hover:border-text"}`}
+                >
+                    {listening ? "Press a key..." : keyName}
+                </button>
+            </div>
+            {error && (
+                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
+            )}
+        </div>
+    );
+}
+
+// Live capture's keys, saved in this browser rather than on the device
+function KeyBindings() {
+    const composeKey = useComposeKey();
+    const pauseKey = usePauseKey();
+    return (
+        <>
+            <KeyBindingRow
+                label="Compose key"
+                description="Opens compose mode in Live Capture. A function key is no longer sent to the device; a modifier only counts when tapped by itself"
+                keyName={composeKeyLabel(composeKey)}
+                onPick={setComposeKey}
+            />
+            <KeyBindingRow
+                label="Pause mouse key"
+                description="Hold it to move your own cursor without moving the device's, or double-tap it to lock your cursor in the capture area. While the mouse is captured, the key isn't sent to the device by itself"
+                keyName={pauseKeyLabel(pauseKey)}
+                onPick={setPauseKey}
+            />
+        </>
+    );
+}
+
 // Settings screen, built from the settings the connected device reports
 const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
     const { device, status } = useContext(BLEContext)!;
     const { settings, loadState, error, reload } = useSettings();
+    const isTouch = useIsTouch();
 
     // Close overlay if device disconnects
     useEffect(() => {
@@ -306,16 +390,20 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
 
                     {loadState === "ready" && groups.map((group) => (
                         <div key={group.name} className="mt-8 first:mt-2">
-                            {/* Heading with a thin line running to the right edge */}
-                            <div className="flex items-center gap-3 mb-1">
-                                <Typography className="text-dust font-header text-xs uppercase tracking-wider shrink-0">{group.name}</Typography>
-                                <div className="h-0.5 flex-1 rounded-full bg-ash" />
-                            </div>
+                            <GroupHeading name={group.name} />
                             {group.items.map((setting) => (
                                 <SettingRow key={setting.descriptor.id} setting={setting} />
                             ))}
                         </div>
                     ))}
+
+                    {/* The app's own settings, whatever the device supports; compose keys need a real keyboard */}
+                    {!isTouch && (
+                        <div className="mt-8">
+                            <GroupHeading name="This browser" />
+                            <KeyBindings />
+                        </div>
+                    )}
 
                     {loadState === "ready" && actions.length > 0 && (
                         <div className="mt-8 border-t border-ash">

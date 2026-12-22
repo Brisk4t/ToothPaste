@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include <algorithm>
+#include <atomic>
 
 #include "tinyusb.h"
 #include "tudconfig.cpp"
@@ -17,12 +18,30 @@
 // RTOS Queue for HID reports
 #define MAX_QUEUE_STRING_LEN 256
 
+// Everything typed goes through one queue and one task, so it comes out in order
+enum KeyboardItemType : uint8_t {
+  KEYBOARD_ITEM_STRING, // type data as text
+  KEYBOARD_ITEM_TAP,    // press the 6 key codes in data together, then release them
+  KEYBOARD_ITEM_HOLD,   // hold exactly the key codes in data
+};
+
 typedef struct {
   char data[MAX_QUEUE_STRING_LEN];
   uint8_t length;
+  KeyboardItemType type;
+  bool flag; // TAP: slow mode, HOLD: shiftFromLast
 } QueueStringItem;
 
 QueueHandle_t reportQueue = xQueueCreate(18, sizeof(QueueStringItem)); // Queue to manage HID inputs
+
+// Held keys are let go when no HeldKeysPacket has arrived for this long
+#define HELD_KEYS_TIMEOUT_MS 1000
+#define HELD_KEYS_CHECK_MS 50
+#define KEY_TAP_QUEUE_WAIT_MS 100
+
+std::atomic<uint32_t> heldKeysSeenAt{0};      // Tick of the last HeldKeysPacket
+std::atomic<bool> heldKeysOutOfSync{false};   // The keyboard task may not hold what was last asked for
+bool heldReportPending = false;               // The host hasn't taken the latest held keys yet (keyboard task only)
 
 // RTOS Task flags
 bool mouseJiggleEnabled = false;
@@ -68,16 +87,17 @@ size_t sendStringSlow(const char *str, int delayms) {
 // Queue a string to be sent via HID
 void sendString(const char *str, bool slowMode)
 {
-  QueueStringItem item;
+  QueueStringItem item = {};
+  item.type = KEYBOARD_ITEM_STRING;
   strncpy(item.data, str, MAX_QUEUE_STRING_LEN - 1);
-  item.data[MAX_QUEUE_STRING_LEN - 1] = '\0';
   xQueueSend(reportQueue, &item, 0);
 }
 
 // Queue a string with specified length
 void sendString(const char *str, uint8_t stringLen, bool slowMode)
 {
-  QueueStringItem item;
+  QueueStringItem item = {};
+  item.type = KEYBOARD_ITEM_STRING;
   size_t copyLen = stringLen;
   memcpy(item.data, str, copyLen);
   item.data[copyLen] = '\0';
@@ -106,13 +126,42 @@ void stringTest(){
 //     //keyboard1.releaseAll();
 // }
 
-void sendKeycode(uint8_t* encodedKeys, bool slowMode, bool autoRelease) {
-  // autoRelease parameter is currently unused; releaseAll() always fires.
-  keyboard0.sendKeycode(encodedKeys, 6);
-  if (slowMode) {
-    vTaskDelay(pdMS_TO_TICKS(SLOWMODE_DELAY_MS));
+// Queue a tap: 6 key codes pressed together, then released
+void sendKeycode(uint8_t* encodedKeys, bool slowMode) {
+  QueueStringItem item = {};
+  item.type = KEYBOARD_ITEM_TAP;
+  item.flag = slowMode;
+  item.length = 6;
+  memcpy(item.data, encodedKeys, item.length);
+  xQueueSend(reportQueue, &item, pdMS_TO_TICKS(KEY_TAP_QUEUE_WAIT_MS));
+}
+
+// Hold exactly the keys in the packet. The web app repeats the packet while keys are held:
+// a repeat only shows it's still there, unless the last change never made it through.
+void setHeldKeys(const toothpaste_HeldKeysPacket& packet) {
+  static QueueStringItem last = {};
+
+  QueueStringItem item = {};
+  item.type = KEYBOARD_ITEM_HOLD;
+  item.flag = packet.shiftFromLast;
+  item.length = std::min<size_t>(packet.keys.size, sizeof(packet.keys.bytes));
+  memcpy(item.data, packet.keys.bytes, item.length);
+
+  heldKeysSeenAt = xTaskGetTickCount();
+  bool same = item.length == last.length && item.flag == last.flag && memcmp(item.data, last.data, item.length) == 0;
+  if (!heldKeysOutOfSync.exchange(false) && same) {
+    return;
   }
-  keyboard0.releaseAll();
+
+  if (xQueueSend(reportQueue, &item, 0) != pdTRUE) {
+    heldKeysOutOfSync = true; // Queue full: the next repeat tries again
+  }
+  last = item;
+}
+
+// Make held keys look timed out, so the keyboard task lets go of them at its next check
+void releaseHeldKeys() {
+  heldKeysSeenAt = xTaskGetTickCount() - pdMS_TO_TICKS(HELD_KEYS_TIMEOUT_MS) - 1;
 }
 
 // Move the mouse by dx and dy, with optional left/right click states
@@ -229,13 +278,53 @@ void jiggleMouse(){
 
 // ##################### RTOS Tasks + Helpers #################### //
 
+// Type one queued item, then return to the held keys
+void runKeyboardItem(QueueStringItem& item)
+{
+  switch (item.type) {
+    case KEYBOARD_ITEM_STRING:
+      sendStringSlow(item.data, SLOWMODE_DELAY_MS);
+      if (keyboard0.isHolding()) {
+        heldReportPending = !keyboard0.sendHeld();
+      }
+      break;
+
+    case KEYBOARD_ITEM_TAP:
+      keyboard0.sendKeycode((uint8_t*)item.data, item.length);
+      if (item.flag) {
+        vTaskDelay(pdMS_TO_TICKS(SLOWMODE_DELAY_MS));
+      }
+      heldReportPending = !keyboard0.sendHeld();
+      break;
+
+    case KEYBOARD_ITEM_HOLD:
+      heldReportPending = !keyboard0.hold((const uint8_t*)item.data, item.length, item.flag);
+      break;
+  }
+}
+
 void keyboardTask(void* params)
 {
   QueueStringItem item;
   
   while (keyboardStarted) {
-    if(xQueueReceive(reportQueue, &item, portMAX_DELAY) == pdTRUE){
-      sendStringSlow(item.data, SLOWMODE_DELAY_MS);
+    // Only wake up without input while there are held keys to watch over
+    bool watching = keyboard0.isHolding() || heldReportPending;
+    TickType_t wait = watching ? pdMS_TO_TICKS(HELD_KEYS_CHECK_MS) : portMAX_DELAY;
+    if(xQueueReceive(reportQueue, &item, wait) == pdTRUE){
+      runKeyboardItem(item);
+    }
+    else if (heldReportPending) {
+      heldReportPending = !keyboard0.sendHeld(); // A lost release would leave the key stuck
+    }
+
+    // The web app went quiet or disconnected. Read the packet time first, so it can't be
+    // newer than the current time.
+    uint32_t seenAt = heldKeysSeenAt;
+    if (keyboard0.isHolding() && (uint32_t)(xTaskGetTickCount() - seenAt) > pdMS_TO_TICKS(HELD_KEYS_TIMEOUT_MS)) {
+      ESP_LOGW("HID", "Held keys timed out, releasing");
+      heldReportPending = !keyboard0.hold(nullptr, 0, false);
+      heldKeysOutOfSync = true; // Press them again if the web app comes back still holding
     }
   }
   // Task exits gracefully when flag is set to false

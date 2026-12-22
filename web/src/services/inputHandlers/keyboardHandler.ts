@@ -73,9 +73,20 @@ export const keyboardHandler = {
             }
         }
 
+        // Only modifiers (e.g. Win on its own): press them together, the last one as the key
+        if (keys.length === 0) {
+            return this.sendKeyCode(modifiers[modifiers.length - 1], modifiers.slice(0, -1), sendEncrypted);
+        }
+
         // Send each key with the collected modifiers
         for (const key of keys) {
-            this.sendKeyCode(key, modifiers, sendEncrypted);
+            // sendKeyCode leaves unmodified characters to be sent as text
+            if (modifiers.length === 0 && key.length === 1) {
+                this.sendKeyboardString(key, sendEncrypted);
+            }
+            else {
+                this.sendKeyCode(key, modifiers, sendEncrypted);
+            }
         }
 
         return true;

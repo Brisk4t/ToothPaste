@@ -3,13 +3,21 @@ import type { MouseEvent, PointerEvent, WheelEvent } from "react";
 
 import { Typography } from "@material-tailwind/react";
 import { CommandLineIcon } from "@heroicons/react/24/outline";
-import { BLEContext } from "../context/BLEContext";
+import { BLEContext, ConnectionStatus } from "../context/BLEContext";
 import { useSettings, SETTING_IDS } from "../context/SettingsContext";
 import Keyboard from "../components/Keyboard/Keyboard";
 import Touchpad from "../components/inputComponents/touchpad";
 import KeyboardMouse from "../components/inputComponents/keyboardMouse";
 import { LeftButtonColumn, RightButtonColumn } from "../components/inputComponents/sharedComponents";
 import { useInputController } from "../services/inputHandlers/liveCaptureHooks";
+import { useComposeMode } from "../services/inputHandlers/useComposeMode";
+import { useMousePause } from "../services/inputHandlers/useMousePause";
+import { usePointerLock } from "../services/inputHandlers/usePointerLock";
+import { useHeldKeys } from "../services/inputHandlers/useHeldKeys";
+import { pauseKeyFromCode, pauseKeyLabel } from "../services/keyBindings";
+import { supportsHeldKeys } from "../services/packetService/packetFunctions";
+import { useIsTouch } from "../services/useIsTouch";
+import { useVideoInput } from "../services/useVideoInput";
 
 import { MouseHandler, BUTTON_PRESS, BUTTON_RELEASE } from "../services/inputHandlers/mouseHandler";
 import { keyboardHandler } from "../services/inputHandlers/keyboardHandler";
@@ -19,15 +27,19 @@ interface Point {
     y: number;
 }
 
-export default function LiveCapture() {
+interface LiveCaptureProps {
+    isFullscreen: boolean; // Navbar hidden, so give the capture area as much room as possible
+    onToggleFullscreen: () => void;
+    overlayOpen: boolean; // An overlay covers the page, so its keys aren't ours
+}
+
+export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayOpen }: LiveCaptureProps) {
     // Input controller hooks
     const {
         inputRef,
-        ctrlPressed,
         commandPassthrough,
         setCommandPassthrough,
         handleKeyDown,
-        handleKeyUp,
         handlePaste,
         handleOnBeforeInput,
         handleCompositionStart,
@@ -42,7 +54,7 @@ export default function LiveCapture() {
     const mobileInputRef = useRef<HTMLInputElement | null>(null); // Ref for mobile input
 
     // Contexts
-    const { status, sendEncrypted } = useContext(BLEContext)!;
+    const { status, sendEncrypted, firmwareVersion } = useContext(BLEContext)!;
 
     // Mouse Vars
     const mouseStartPos = useRef<Point | null>(null);
@@ -118,11 +130,18 @@ export default function LiveCapture() {
     function onPointerMove(e: PointerEvent<HTMLInputElement>) {
         if (!isFocused || !captureMouse) return; // Only capture when focused and enabled
 
+        // A locked cursor has no position, only movement
+        if (lockedRef.current) {
+            isMouseTracking.current = false; // Start fresh once unlocked
+            if (!pausedRef.current) mouseHandler.addMotion(e.movementX, e.movementY);
+            return;
+        }
+
         const rect = inputRef.current!.getBoundingClientRect();
         const inside =
             e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
 
-        if (!inside || ctrlPressed.current) {
+        if (!inside || pausedRef.current) {
             isMouseTracking.current = false;
             return;
         }
@@ -276,14 +295,61 @@ export default function LiveCapture() {
         keyboardHandler.sendKeyboardShortcut(keySequence, sendEncrypted);
     }
 
+    // Desktop compose mode (touch devices have their own composer in the touchpad)
+    const isTouch = useIsTouch();
+    const compose = useComposeMode({
+        inputRef,
+        enabled: !isTouch && !overlayOpen,
+        canSend: status === ConnectionStatus.ready,
+        onSend: sendKeyboardShortcut,
+    });
+
+    // Picture from a capture device, shown behind the desktop capture area
+    const video = useVideoInput(!isTouch);
+
+    // Holding the pause key lets the mouse move without sending it
+    const canCaptureMouse = captureMouse && !isTouch && !overlayOpen;
+    const { paused, held, pausedRef, pauseKey } = useMousePause({
+        inputRef,
+        enabled: canCaptureMouse && !compose.active,
+        onDoubleTap: () => toggleLock(),
+    });
+
+    // Opt-in: keep the cursor inside the capture area until the pause key is double-tapped again.
+    // Holding the key, or using one of the panels, frees the cursor in the meantime. Clicking
+    // outside the capture area ends the lock.
+    const { lockOn, locked, lockedRef, toggle: toggleLock } = usePointerLock({
+        targetRef: inputRef,
+        enabled: canCaptureMouse,
+        focused: isFocused,
+        keyHeld: held,
+        panelOpen: compose.active || video.menuOpen,
+        onEscape: () => keyboardHandler.sendKeyCode("Escape", [], sendEncrypted),
+    });
+
+    // Hold keys down on the device for as long as they're held here
+    const holdKey = useHeldKeys({
+        inputRef,
+        enabled: !isTouch && status === ConnectionStatus.ready && !!firmwareVersion && supportsHeldKeys(firmwareVersion),
+        suspended: compose.active || overlayOpen,
+        commandPassthrough,
+        isLocalKey: (code) => code === compose.composeKey || (canCaptureMouse && pauseKeyFromCode(code) === pauseKey),
+        sendEncrypted,
+    });
+
     return (
-        <div className="flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10">
-            <div className="hidden xl:block">
-                <Keyboard listenerRef={inputRef} deviceStatus={status}></Keyboard>
+        <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:px-2 md:pt-1 md:pb-0" : ""}`}>
+            <div className="touch:hidden">
+                <Keyboard
+                    listenerRef={inputRef}
+                    deviceStatus={status}
+                    showKeyboardToggle={!isFullscreen}
+                    slimHistory={isFullscreen}
+                />
             </div>
 
-            {/* Mobile Input Area - Visible only on small screens */}
-            <div className="xl:hidden flex flex-row mt-4 mb-1 rounded-lg transition-all border border-ash min-h-12 bg-ink focus-within:bg-background relative group opacity-50">
+            {/* Mobile Input Area - Visible only on touch devices */}
+            <div className="desktop:hidden flex flex-row mt-4 mb-1 rounded-lg transition-all border border-ash min-h-12 bg-ink focus-within:bg-background relative group opacity-50">
                 <Typography
                     type="h5"
                     className="flex items-center justify-center opacity-70 pointer-events-none select-none text-white p-4 whitespace-pre-wrap font-light absolute inset-0 z-0 group-focus-within:hidden"
@@ -364,11 +430,10 @@ export default function LiveCapture() {
                 </div> */}
             </div>
 
-            {/* Desktop Layout - Hidden on small screens */}
+            {/* Desktop Layout - Hidden on touch devices */}
             <KeyboardMouse
                 inputRef={inputRef}
-                handleKeyDown={handleKeyDown}
-                handleKeyUp={handleKeyUp}
+                handleKeyDown={(e) => { if (!holdKey(e)) handleKeyDown(e); }}
                 handlePaste={handlePaste}
                 handleOnBeforeInput={handleOnBeforeInput}
                 handleCompositionStart={handleCompositionStart}
@@ -389,12 +454,19 @@ export default function LiveCapture() {
                 onPointerCancel={onPointerCancel}
                 onPointerMove={onPointerMove}
                 onWheel={onWheel}
-                ctrlPressed={ctrlPressed}
                 sendKeyboardShortcut={sendKeyboardShortcut}
                 sendMouseReport={sendMouseReport}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={onToggleFullscreen}
+                compose={compose}
+                video={video}
+                mousePaused={paused}
+                mouseLocked={lockOn}
+                cursorHeld={locked}
+                pauseKeyName={pauseKeyLabel(pauseKey)}
             />
 
-            {/* Mobile Touchpad Layout - Visible only on small screens */}
+            {/* Mobile Touchpad Layout - Visible only on touch devices */}
             <Touchpad
                 captureMouse={captureMouse}
                 commandPassthrough={commandPassthrough}
