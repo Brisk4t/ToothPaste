@@ -1,6 +1,6 @@
 {
-  "short_name": "ToothPaste App",
-  "name": "ToothPaste Copy-Paste Web Application",
+  "short_name": "ToothPaste",
+  "name": "ToothPaste",
   "icons": [
     {
       "src": "ToothPaste.ico",
