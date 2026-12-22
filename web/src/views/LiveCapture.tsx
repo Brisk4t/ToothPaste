@@ -19,7 +19,12 @@ interface Point {
     y: number;
 }
 
-export default function LiveCapture() {
+interface LiveCaptureProps {
+    isFullscreen: boolean; // Navbar hidden, so give the capture area as much room as possible
+    onToggleFullscreen: () => void;
+}
+
+export default function LiveCapture({ isFullscreen, onToggleFullscreen }: LiveCaptureProps) {
     // Input controller hooks
     const {
         inputRef,
@@ -277,9 +282,14 @@ export default function LiveCapture() {
     }
 
     return (
-        <div className="flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10">
+        <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:pb-0" : ""}`}>
             <div className="touch:hidden">
-                <Keyboard listenerRef={inputRef} deviceStatus={status}></Keyboard>
+                <Keyboard
+                    listenerRef={inputRef}
+                    deviceStatus={status}
+                    showKeyboardToggle={!isFullscreen}
+                    slimHistory={isFullscreen}
+                />
             </div>
 
             {/* Mobile Input Area - Visible only on touch devices */}
@@ -392,6 +402,8 @@ export default function LiveCapture() {
                 ctrlPressed={ctrlPressed}
                 sendKeyboardShortcut={sendKeyboardShortcut}
                 sendMouseReport={sendMouseReport}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={onToggleFullscreen}
             />
 
             {/* Mobile Touchpad Layout - Visible only on touch devices */}

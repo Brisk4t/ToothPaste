@@ -14,12 +14,15 @@ import type {
 } from "react";
 import { Typography } from "@material-tailwind/react";
 import { LeftButtonColumn, RightButtonColumn } from "./sharedComponents";
-import type { ConnectionStatus } from "../../context/BLEContext";
+import { IconToggleButton } from "../shared/buttons";
+import { ConnectionStatus } from "../../context/BLEContext";
 import {
     CursorArrowRaysIcon,
     ArrowUpOnSquareStackIcon,
     CursorArrowRippleIcon,
     ArrowDownOnSquareStackIcon,
+    ArrowsPointingOutIcon,
+    ArrowsPointingInIcon,
 } from "@heroicons/react/24/outline";
 
 interface StatusMessage {
@@ -73,6 +76,8 @@ interface KeyboardMouseProps {
     ctrlPressed: RefObject<boolean>;
     sendKeyboardShortcut: (keySequence: string[]) => void;
     sendMouseReport: (leftClick: number, rightClick: number, scrollDelta?: number) => void;
+    isFullscreen?: boolean;
+    onToggleFullscreen?: () => void; // Omit to leave out the fullscreen button
 }
 
 export default function KeyboardMouse({
@@ -102,6 +107,8 @@ export default function KeyboardMouse({
     ctrlPressed,
     sendKeyboardShortcut,
     sendMouseReport,
+    isFullscreen = false,
+    onToggleFullscreen,
 }: KeyboardMouseProps) {
     const StatusMessagesDisplay = () => {
         const messages: StatusMessage[] = [];
@@ -138,14 +145,28 @@ export default function KeyboardMouse({
         ));
     };
     return (
-        <div className="touch:hidden flex flex-col flex-1 my-4 rounded-xl transition-all 
+        <div className={`touch:hidden flex flex-col flex-1 my-4 rounded-xl transition-all 
         border border-ash bg-ink
         focus-within:border-ash focus-within:bg-background 
-        relative group">
+        relative group ${isFullscreen ? "mb-2" : ""}`}>
 
             <div className="absolute top-2 left-2 z-30">
                 <LeftButtonColumn status={status} sendEncrypted={sendEncrypted} />
             </div>
+
+            {/* Before the right column so its shortcuts menu opens on top of this button */}
+            {onToggleFullscreen && (
+                <div className="absolute bottom-2 right-2 z-30">
+                    <IconToggleButton
+                        title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                        toggled={isFullscreen}
+                        onClick={onToggleFullscreen}
+                        Icon={isFullscreen ? ArrowsPointingInIcon : ArrowsPointingOutIcon}
+                        hoverText={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                        connectionStatus={ConnectionStatus.ready} // Sends nothing, so it works without a device
+                    />
+                </div>
+            )}
 
             <div className="absolute top-2 right-2 z-30">
                 <RightButtonColumn
