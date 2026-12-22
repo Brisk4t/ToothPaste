@@ -161,26 +161,31 @@ function ConnectionButton({ showAuthOverlay, setShowAuthOverlay, authState }: Co
                 onClick={handleConnectClick}
             >
                 <div className="flex items-center justify-between w-full">
-                    <div className="mr-10">
+                    <div className="mr-6 min-w-0">
                         {/* This material-tailwind version's Typography `color` union has no "text"
                             (present in some other version's docs) — pre-existing usage kept as-is. */}
                         <Typography
                             type="h6"
                             // @ts-expect-error
                             color="text"
-                            className="text-lg font-header font-medium normal-case"
+                            title={device?.name}
+                            className="text-lg font-header font-medium normal-case truncate"
                         >
                             {device?.name || "Connect to Device"}
                         </Typography>
                     </div>
                     {/* Change the icon for connected and disconnected states */}
-                    {status !== ConnectionStatus.disconnected && <SignalIcon className="h-5 w-5" />}
-                    {status === ConnectionStatus.disconnected && <SignalSlashIcon className="h-5 w-5" />}
+                    {status !== ConnectionStatus.disconnected && <SignalIcon className="h-5 w-5 shrink-0" />}
+                    {status === ConnectionStatus.disconnected && <SignalSlashIcon className="h-5 w-5 shrink-0" />}
                 </div>
             </Button>
         </div>
     );
 }
+
+// Labels of the action buttons, dropped when the whole menu wouldn't fit beside the logo and
+// device button. The icons keep their tooltips.
+const actionLabelClass = "font-header hidden min-[1840px]:block";
 
 interface NavbarProps {
     onChangeOverlay: (overlay: string | null) => void;
@@ -244,9 +249,11 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
         <>
         <div id="navbar" className={`w-full bg-ink text-white ${hidden ? "hidden" : ""}`}>
             <ConnectionBanner onChangeOverlay={onChangeOverlay} />
-            <div className="relative flex justify-between h-24 items-center px-4">
+            {/* On wide windows the menu is centered while there's room. When there isn't, it moves over
+                and the device name is cut short, so the three parts never overlap. */}
+            <div className="flex justify-between xl:grid xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] gap-4 h-24 items-center px-4">
                 {/* Left: Logo */}
-                <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setIsOpen(false)}>
+                <div className="flex items-center space-x-3 cursor-pointer shrink-0" onClick={() => setIsOpen(false)}>
                     <img src={ToothPaste} alt="ToothPaste" className="h-10 w-10" />
                     <Typography type="h3" className="hidden md:block select-none font-header font-bold text-text">
                         ToothPaste
@@ -257,7 +264,7 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                 </div>
 
                 {/* Center: Desktop menu */}
-                <div className="hidden xl:flex absolute left-1/2 transform -translate-x-1/2 space-x-5 items-center">
+                <div id="navbar-menu" className="hidden xl:flex space-x-5 items-center whitespace-nowrap">
                     <div className="flex items-center space-x-5">
                         <button
                             disabled={inputsBlocked}
@@ -296,16 +303,17 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                     {/* Vertical Separator */}
                     <div className="h-6 border-l border-text opacity-50"></div>
 
-                    <div className="flex items-center space-x-5">
+                    <div className="flex items-center space-x-1 min-[1840px]:space-x-5">
                         <button
                             disabled={inputsBlocked}
                             className={`flex items-center space-x-1 p-2 gap-2 rounded disabled:text-ash disabled:hover:bg-transparent ${
                                 activeView === "update" ? "disabled:border-ash border border-text" : "hover:bg-ash"
                             }`}
                             onClick={() => onChangeOverlay("update")}
+                            title="Update"
                         >
                             <CpuChipIcon className="h-5 w-5" />
-                            <Typography className="font-header">Update</Typography>
+                            <Typography className={actionLabelClass}>Update</Typography>
                         </button>
 
                         <button
@@ -315,7 +323,7 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                             title="Show Quick Start Guide"
                         >
                             <PlayCircleIcon className="h-5 w-5" />
-                            <Typography className="font-header">Quick Start</Typography>
+                            <Typography className={actionLabelClass}>Quick Start</Typography>
                         </button>
 
                         {/* Device settings, once the connection is verified */}
@@ -323,9 +331,10 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                             <button
                                 className="flex items-center space-x-1 p-2 gap-2 rounded hover:bg-ash"
                                 onClick={() => onChangeOverlay("settings")}
+                                title="Settings"
                             >
                                 <Cog6ToothIcon className="h-5 w-5" />
-                                <Typography className="font-header">Settings</Typography>
+                                <Typography className={actionLabelClass}>Settings</Typography>
                             </button>
                         )}
 
@@ -335,13 +344,14 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                             <button
                                 className="flex items-center space-x-1 p-2 gap-2 rounded hover:bg-ash"
                                 onClick={() => onChangeOverlay("pair")}
+                                title={status === ConnectionStatus.connected ? "Pair Device" : "Re-pair Device"}
                             >
                                 {status === ConnectionStatus.connected ? (
                                     <LinkIcon className="h-5 w-5" />
                                 ) : (
                                     <ArrowPathIcon className="h-5 w-5" />
                                 )}
-                                <Typography className="font-header">
+                                <Typography className={actionLabelClass}>
                                     {status === ConnectionStatus.connected ? "Pair Device" : "Re-pair Device"}
                                 </Typography>
                             </button>
@@ -350,9 +360,9 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                 </div>
 
                 {/* Right: Desktop ConnectionButton and Mobile Hamburger */}
-                <div className="flex items-center space-x-3">
+                <div className="flex items-center justify-end min-w-0">
                     {/* Desktop */}
-                    <div className="hidden xl:block">
+                    <div className="hidden xl:block min-w-0">
                         <ConnectionButton 
                             showAuthOverlay={showAuthOverlay}
                             setShowAuthOverlay={setShowAuthOverlay}
@@ -364,7 +374,7 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                     <button
                         id="navbar-toggle"
                         onClick={() => setIsOpen(!isOpen)}
-                        className={`xl:hidden flex items-center space-x-2 px-3 py-2 rounded hover:bg-ash border border-2 ${borderClass} focus:outline-none max-w-[200px] overflow-hidden`}
+                        className={`xl:hidden flex items-center space-x-2 px-3 py-2 rounded hover:bg-ash border border-2 ${borderClass} focus:outline-none min-w-0 max-w-[200px] overflow-hidden`}
                         aria-label="Toggle menu"
                     >
                         <div className="flex flex-col min-w-0 flex-1 p-1">
@@ -373,7 +383,7 @@ export default function Navbar({ onChangeOverlay, onNavigate, activeView, active
                                 {device?.name || "Not Connected"}
                             </Typography>
                         </div>
-                        {isOpen ? <XMarkIcon className="h-6 w-6" /> : <Bars3Icon className="h-6 w-6" />}
+                        {isOpen ? <XMarkIcon className="h-6 w-6 shrink-0" /> : <Bars3Icon className="h-6 w-6 shrink-0" />}
                     </button>
                 </div>
             </div>
