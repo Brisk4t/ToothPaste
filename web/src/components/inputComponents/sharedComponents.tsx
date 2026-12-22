@@ -41,15 +41,6 @@ function SpeakerMinusIcon({ className }: { className?: string }) {
     return <SpeakerIcon className={className} symbolPath="M17.25 12h4.5" />;
 }
 
-// Cursor with a padlock, in the Heroicons outline style (it has no such icon)
-export function CursorLockIcon({ className }: { className?: string }) {
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true" className={className}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l5 13.5 2.5-6L16.5 8 3 3ZM14.25 16v-1.75a2.25 2.25 0 0 1 4.5 0V16M13.25 16h6.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-.75.75h-6.5a.75.75 0 0 1-.75-.75v-3.5a.75.75 0 0 1 .75-.75Z" />
-        </svg>
-    );
-}
-
 // Shortcut definitions
 export const SHORTCUTS_MENU: KeySequenceButton[] = [
     { label: "Ctrl+A", keys: ["Control", "a"] },
@@ -463,7 +454,7 @@ export function RightButtonColumn({
                 toggled={captureMouse}
                 toggledClass={mouseLocked ? "bg-primary text-white" : undefined}
                 onClick={handleToggle}
-                Icon={mouseLocked ? CursorLockIcon : CursorArrowRaysIcon}
+                Icon={CursorArrowRaysIcon}
                 hoverText="Enable / Disable mouse capture"
                 connectionStatus={status}
             />

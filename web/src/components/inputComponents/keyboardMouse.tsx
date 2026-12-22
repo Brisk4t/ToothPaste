@@ -13,7 +13,7 @@ import type {
     WheelEventHandler,
 } from "react";
 import { Typography } from "@material-tailwind/react";
-import { CursorLockIcon, LeftButtonColumn, RightButtonColumn } from "./sharedComponents";
+import { LeftButtonColumn, RightButtonColumn } from "./sharedComponents";
 import { IconToggleButton } from "../shared/buttons";
 import ComposePanel from "./ComposePanel";
 import { VideoBackground, VideoInputMenu } from "./VideoInputControls";
@@ -28,6 +28,7 @@ import {
     ArrowDownOnSquareStackIcon,
     ArrowsPointingOutIcon,
     ArrowsPointingInIcon,
+    LockClosedIcon,
 } from "@heroicons/react/24/outline";
 
 interface StatusMessage {
@@ -44,7 +45,7 @@ const mouseLockMessage = (locked: boolean, pauseKeyName: string): StatusMessage 
     text: locked
         ? `Your cursor is locked in, double-tap ${pauseKeyName.toUpperCase()} to release it`
         : `Double-tap ${pauseKeyName.toUpperCase()} to lock your cursor in here`,
-    icon: <CursorLockIcon className="w-5 h-5 text-white" />
+    icon: <LockClosedIcon className="w-5 h-5 text-white" />
 });
 
 const STATUS_MESSAGES: Record<string, StatusMessage> = {
