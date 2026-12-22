@@ -148,7 +148,7 @@ export default function KeyboardMouse({
         <div className={`touch:hidden flex flex-col flex-1 my-4 rounded-xl transition-all 
         border border-ash bg-ink
         focus-within:border-ash focus-within:bg-background 
-        relative group ${isFullscreen ? "mb-2" : ""}`}>
+        relative group ${isFullscreen ? "mt-1 mb-2" : ""}`}>
 
             <div className="absolute top-2 left-2 z-30">
                 <LeftButtonColumn status={status} sendEncrypted={sendEncrypted} />

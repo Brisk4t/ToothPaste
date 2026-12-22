@@ -282,7 +282,7 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen }: LiveCa
     }
 
     return (
-        <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:pb-0" : ""}`}>
+        <div className={`flex flex-col flex-1 w-full p-0 md:p-4 bg-transparent text-text z-10 ${isFullscreen ? "md:px-2 md:pt-1 md:pb-0" : ""}`}>
             <div className="touch:hidden">
                 <Keyboard
                     listenerRef={inputRef}
