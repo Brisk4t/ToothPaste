@@ -1,120 +1,164 @@
-import type { ComponentType, ReactNode, SVGProps } from 'react';
-import {
-    CogIcon, EyeSlashIcon, HeartIcon,
-    RssIcon, LockClosedIcon, KeyIcon, EyeIcon,
-    ItalicIcon, LockOpenIcon, CpuChipIcon, LightBulbIcon,
-} from "@heroicons/react/24/outline";
-import { useMemo } from 'react';
-import { BentoGridItem } from '../../../components/ui/bento-grid';
-import { masonryLayout, useMasonryColumns, useMeasure } from './masonryLayout';
+import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
+import CompareSlider from './CompareSlider';
+import type { CompareImage } from './CompareSlider';
+import { slideStyle } from './slideStyle';
 
 interface SectionProps {
     currentSlide: number;
     getSectionOpacity: (index: number) => number;
 }
 
-interface FeatureCard {
-    icon: ComponentType<SVGProps<SVGSVGElement>>;
-    title?: string;
-    body: string;
+interface Step {
+    word: string;
+    color: string;
+    line: string;
+    ratio: number;
+    left: CompareImage;
+    right: CompareImage;
 }
 
-const cards: FeatureCard[] = [
+const STEPS: Step[] = [
     {
-        icon: CogIcon,
-        body: "As a maker and tinkerer, I often find myself needing to quickly paste passwords, commands, or text snippets into devices that aren't connected to the internet.",
+        word: 'Plug In.',
+        color: 'text-secondary',
+        line: 'Any computer sees a normal USB keyboard. No drivers.',
+        ratio: 4 / 3,
+        left: {
+            src: '/about-plugin-v2.jpg',
+            alt: 'ToothPaste V2.0 cover, with USB-A and USB-C boards labelled by hand',
+            label: 'ToothPaste V2',
+        },
+        right: {
+            src: '/about-plugin-mosaico.jpg',
+            alt: 'ToothPaste Mosaico cover, showing the version with a screen',
+            label: 'Mosaico',
+        },
     },
     {
-        icon: EyeSlashIcon,
-        title: "Or... I'm just lazy",
-        body: "And sometimes I just don't want to login to my password manager on some sketchy makerspace computer.",
+        word: 'Pair.',
+        color: 'text-orange',
+        line: 'A quick six-letter code, or a full key for tighter security.',
+        ratio: 4 / 3,
+        left: {
+            src: '/about-pair-code.png',
+            alt: 'Pairing dialog asking for a six-letter code',
+            label: 'Six-letter code',
+        },
+        right: {
+            src: '/about-pair-key.png',
+            alt: 'Secure pairing dialog asking for the pairing key the device types',
+            label: 'Secure key',
+        },
     },
     {
-        icon: HeartIcon,
-        body: 'And I just needed a reason to solder stuff and write some code. And then I went a bit overboard.',
+        word: 'Paste.',
+        color: 'text-primary',
+        line: 'Type it live, or let a script do it.',
+        ratio: 2551 / 1266,
+        left: {
+            src: '/about-paste-live.jpg',
+            alt: 'Live Capture with video input, controlling a Linux desktop',
+            label: 'Live Capture',
+        },
+        right: {
+            src: '/about-paste-duckyscript.png',
+            alt: 'The Duckyscript editor in the web app',
+            label: 'Duckyscript',
+        },
     },
-    {
-        icon: RssIcon,
-        body: 'Pairs with the ToothPaste Receiver to send keystrokes securely over BLE.',
-    },
-    {
-        icon: LockClosedIcon,
-        body: 'Encrypts keystrokes using ECDSA and sends them as custom ProtoBuf packets.',
-    },
-    {
-        icon: KeyIcon,
-        body: 'Encrypts local data using the Argon2 key derivation function (the same algorithm used by password managers) and never stores keystrokes.',
-    },
-    {
-        icon: ItalicIcon,
-        body: 'Acts as a USB Keyboard (and mouse) without needing any drivers.',
-    },
-    {
-        icon: LockOpenIcon,
-        body: 'Decrypts packets sent from the WebApp and types them out as keystrokes.',
-    }
 ];
 
-// The tile's header, holding its icon, with a radially-faded divider line above the text. It soaks up whatever height
-// a tile has spare (the page doesn't scroll, so rows are viewport-sized), but never shrinks below
-// 2.5rem so the icon stays visible.
-function Skeleton({ children }: { children?: ReactNode }) {
+const DIVIDER_START = 50;
+
+// Landscape width of the comparison: the largest 4:3 frame that fits in the panel, the same for every step.
+const PANEL_STYLE = {
+    '--compare':
+        'min(80rem, (100cqh - 2 * var(--pad) - 2.75rem) * 4 / 3, 100cqw - var(--steps) - var(--gap) - 2 * var(--pad))',
+} as CSSProperties;
+
+// One step: its word, underlined when selected, and a line of text.
+function StepButton({ step, selected, onSelect }: { step: Step; selected: boolean; onSelect: () => void }) {
     return (
-        <div
-            className="flex flex-1 items-center justify-center w-full min-h-10 border-b border-white/[0.2] [mask-image:radial-gradient(ellipse_at_center,white,transparent)]"
+        <button
+            type="button"
+            aria-pressed={selected}
+            onClick={onSelect}
+            className="group flex w-full flex-col items-start justify-center gap-2 py-3 text-left font-body focus-visible:outline focus-visible:outline-2 focus-visible:outline-text landscape:flex-1 lg:gap-3.5 [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-2 [@media(max-height:600px)]:py-1"
         >
-            {children}
-        </div>
+            <span
+                className={`text-4xl font-light italic leading-tight underline decoration-2 underline-offset-[6px] group-hover:decoration-current lg:text-[3.5rem] 2xl:text-7xl lg:decoration-[3px] lg:underline-offset-8 [@media(max-height:700px)]:text-2xl [@media(max-height:700px)]:lg:text-4xl ${step.color} ${
+                    selected ? 'decoration-current' : 'decoration-transparent'
+                }`}
+            >
+                {step.word}
+            </span>
+            <span
+                className={`text-balance text-lg leading-normal lg:text-xl 2xl:text-2xl [@media(max-height:700px)]:text-sm [@media(max-height:700px)]:lg:text-lg ${
+                    selected ? 'text-text' : 'text-dust [@media(max-width:1023px)_and_(max-height:600px)]:hidden'
+                }`}
+            >
+                {step.line}
+            </span>
+        </button>
     );
 }
 
-const TILE_BASE_WEIGHT = 120;
-const TILE_GAP = 16;
-
+// The About page's second slide: three steps, each with two pictures to compare.
 export default function WhySection({ getSectionOpacity }: SectionProps) {
-    const columns = useMasonryColumns();
-    const [gridRef, { width, height }] = useMeasure<HTMLDivElement>();
-    // Each tile's weight is a rough natural height: a fixed base for the icon header/padding,
-    // plus its text length. Adding/removing/rewording a card reflows the grid on its own.
-    const tiles = useMemo(
-        () => masonryLayout(
-            cards.map(card => TILE_BASE_WEIGHT + (card.title?.length ?? 0) + card.body.length),
-            columns, width, height, TILE_GAP
-        ),
-        [columns, width, height]
-    );
+    const [selected, setSelected] = useState(0);
+    const [position, setPosition] = useState(DIVIDER_START);
+    const step = STEPS[selected];
+
+    // Load every step's pictures up front.
+    useEffect(() => {
+        for (const { left, right } of STEPS) {
+            new Image().src = left.src;
+            new Image().src = right.src;
+        }
+    }, []);
+
+    // Shows a step with its divider back in the middle.
+    function selectStep(index: number) {
+        setSelected(index);
+        setPosition(DIVIDER_START);
+    }
 
     return (
-        // Positioning + opacity/pointer-events are what the About page's slide scrolling relies on.
-        // z-10 keeps it above App's checkered GridBackground overlay (z-0).
         <section
-            className="absolute inset-0 z-10 flex flex-col overflow-hidden p-4 md:p-6"
-            style={{
-                opacity: getSectionOpacity(1),
-                transition: 'opacity 0.3s ease-in-out',
-                pointerEvents: getSectionOpacity(1) > 0.5 ? 'auto' : 'none'
-            }}
+            className="absolute inset-0 z-10 overflow-hidden p-4 lg:p-8 [@media(max-height:700px)]:p-3"
+            style={slideStyle(getSectionOpacity(1))}
         >
-            <h2 className="text-center text-xl md:text-xl">Secure passwords are annoying to type and easy to mess up. So I made ToothPaste - here's how it works.</h2>
+            <div className="flex h-full w-full items-center justify-center [container-type:size]">
+                <div
+                    className="flex h-full w-full flex-col-reverse gap-3 rounded-xl bg-ink p-[--pad] [--gap:1.5rem] [--pad:1rem] [--steps:14rem] landscape:h-auto landscape:w-auto landscape:flex-row landscape:gap-[--gap] landscape:lg:[--gap:3rem] landscape:lg:[--pad:2.5rem] landscape:lg:[--steps:18.5rem] landscape:2xl:[--gap:4rem] landscape:2xl:[--steps:22rem] [@media(max-height:700px)]:landscape:lg:[--pad:1.5rem]"
+                    style={PANEL_STYLE}
+                >
+                    {/* Steps */}
+                    <div className="flex flex-shrink-0 flex-col divide-y divide-graphite landscape:w-[--steps]">
+                        {STEPS.map((item, index) => (
+                            <StepButton
+                                key={item.word}
+                                step={item}
+                                selected={index === selected}
+                                onSelect={() => selectStep(index)}
+                            />
+                        ))}
+                    </div>
 
-            <div ref={gridRef} className="relative flex-1 min-h-0 w-full max-w-6xl mx-auto my-6 md:my-10">
-                {tiles.length > 0 && cards.map((card, i) => {
-                    const Icon = card.icon;
-                    const { x, y, w, h } = tiles[i];
-                    return (
-                        <BentoGridItem
-                            key={i}
-                            className="absolute top-0 left-0 bg-neutral-800 min-h-0 overflow-hidden p-3 md:p-5 space-y-2 transition-[transform,width,height] duration-500 ease-out"
-                            style={{ transform: `translate(${x}px, ${y}px)`, width: w, height: h }}
-                            header={<Skeleton><Icon className="h-8 w-8 md:h-10 md:w-10 text-neutral-500" /></Skeleton>}
-                            title={card.title && <span className="text-sm md:text-lg">{card.title}</span>}
-                            description={<span className="text-xs md:text-sm xl:text-base">{card.body}</span>}
+                    {/* Comparison */}
+                    <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center [container-type:size] landscape:h-[calc(var(--compare)*0.75+2.75rem)] landscape:w-[--compare] landscape:flex-none">
+                        <CompareSlider
+                            key={step.word}
+                            left={step.left}
+                            right={step.right}
+                            ratio={step.ratio}
+                            position={position}
+                            onPositionChange={setPosition}
                         />
-                    );
-                })}
+                    </div>
+                </div>
             </div>
-
-            <p className="text-center text-lg md:text-2xl">Like what you see?</p>
         </section>
     );
 }

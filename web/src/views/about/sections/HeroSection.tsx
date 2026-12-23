@@ -6,6 +6,7 @@ import DesktopBox from './demo/DesktopBox';
 import LiveCaptureBox from './demo/LiveCaptureBox';
 import { OVERLAY_DURATION_MS } from './demo/MediaOverlay';
 import type { MediaOverlayState } from './demo/MediaOverlay';
+import { slideStyle } from './slideStyle';
 
 interface SectionProps {
     currentSlide: number;
@@ -23,13 +24,12 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 // taskbar once the box (and so the taskbar's share of its height) grows.
 const CURSOR_EDGE_PADDING_PX = 4;
 
-// Each demo box is a 16:10 screen plus a label row above it. Size them off whichever runs
-// out first - half the demo area's width, or its height (minus the label row) at 16:10 -
-// so the pair always fits without squashing or clipping, whatever the viewport shape.
-// cqw/cqh resolve against the demo area, which is a size container (see below).
+// Each demo box is a 16:10 screen plus a label row above it, sized off whichever runs out
+// first: half the slide's width, or the height left after the title, scroll hint and smallest
+// gaps (--reserved). cqw/cqh resolve against the desktop column, which is a size container.
 const DEMO_GAP = 'clamp(1.5rem, 2.5cqw, 2.5rem)';
 const DEMO_LABEL_ROW = '2.25rem';
-const DEMO_BOX_WIDTH = `min((100cqw - ${DEMO_GAP}) / 2, (100cqh - ${DEMO_LABEL_ROW}) * 1.6)`;
+const DEMO_BOX_WIDTH = `min((100cqw - ${DEMO_GAP}) / 2, (100cqh - ${DEMO_LABEL_ROW} - var(--reserved)) * 1.6)`;
 
 export default function HeroSection({ currentSlide, getSectionOpacity }: SectionProps) {
     // Shared notepad text - the live capture box (the real LiveCapture UI) owns it, the
@@ -162,17 +162,13 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
 
     return (
         <section
-            className="absolute inset-0 flex flex-col px-4 sm:px-6 xl:px-12 py-4 sm:py-6 xl:pt-2 z-50"
-            style={{
-                opacity: getSectionOpacity(0),
-                transition: 'opacity 0.3s ease-in-out',
-                pointerEvents: getSectionOpacity(0) > 0.5 ? 'auto' : 'none'
-            }}
+            className="absolute inset-0 flex flex-col px-4 sm:px-6 xl:px-12 py-4 sm:py-6 xl:pt-0 z-50"
+            style={slideStyle(getSectionOpacity(0))}
         >
-            {/* Desktop */}
-            <div className="hidden desktop:xl:flex flex-col flex-1 min-h-0">
+            {/* Desktop - equal gaps above the title, below it and under the demo (the empty `before` item makes the first one) */}
+            <div className="hidden desktop:xl:flex flex-col flex-1 min-h-0 justify-between before:content-[''] [container-type:size] [--reserved:11.5rem] [@media(max-height:760px)]:[--reserved:9.75rem]">
                 {/* Header tightens up on short viewports so the demo keeps most of the height */}
-                <div className="flex flex-row items-center justify-center gap-8 2xl:gap-12 flex-shrink-0 mt-4 [@media(max-height:760px)]:mt-1">
+                <div className="flex flex-row items-center justify-center gap-8 2xl:gap-12 flex-shrink-0">
                     <div className="flex-shrink-0">
                         <Typography className="font-header text-5xl [@media(max-height:760px)]:text-4xl font-bold text-primary mb-1 [@media(max-height:760px)]:mb-0">ToothPaste</Typography>
                         <Typography style={{ fontFamily: '"Libre Barcode 39 Extended", system-ui' }} className="text-lg leading-snug [@media(max-height:760px)]:hidden">ToothPaste</Typography>
@@ -202,39 +198,37 @@ export default function HeroSection({ currentSlide, getSectionOpacity }: Section
                     </div>
                 </div>
 
-                {/* Size container - the boxes measure themselves against this area via cqw/cqh */}
-                <div className="flex-1 min-h-0 mt-4 [@media(max-height:760px)]:mt-2 [container-type:size]">
-                    <div className="h-full flex flex-row items-center justify-center" style={{ gap: DEMO_GAP }}>
-                        <div className="flex" style={{ width: DEMO_BOX_WIDTH }}>
-                            <LiveCaptureBox
-                                value={notepadValue}
-                                onValueChange={handleNotepadValueChange}
-                                onCursorDelta={handleCursorDelta}
-                                onRemoteClick={handleRemoteClick}
-                                onMediaOverlay={flashMediaOverlay}
-                            />
-                        </div>
-                        <div className="flex" style={{ width: DEMO_BOX_WIDTH }}>
-                            <DesktopBox
-                                label="Paired Device"
-                                statusText="receiving"
-                                screenRef={boxBScreenRef}
-                                cursorRef={cursorElRef}
-                                initialCursorPos={cursorPosRef.current}
-                                ripplePos={ripplePos}
-                                clickPulse={clickPulse}
-                                mediaOverlay={mediaOverlay}
-                                mediaOverlayKey={mediaOverlayKey}
-                                notepadOpen={notepadOpenB}
-                                onNotepadOpenChange={setNotepadOpenB}
-                                notepadValue={notepadValue}
-                                notepadReadOnly
-                            />
-                        </div>
+                {/* Demo boxes */}
+                <div className="flex flex-row items-center justify-center flex-shrink-0" style={{ gap: DEMO_GAP }}>
+                    <div className="flex" style={{ width: DEMO_BOX_WIDTH }}>
+                        <LiveCaptureBox
+                            value={notepadValue}
+                            onValueChange={handleNotepadValueChange}
+                            onCursorDelta={handleCursorDelta}
+                            onRemoteClick={handleRemoteClick}
+                            onMediaOverlay={flashMediaOverlay}
+                        />
+                    </div>
+                    <div className="flex" style={{ width: DEMO_BOX_WIDTH }}>
+                        <DesktopBox
+                            label="Paired Device"
+                            statusText="receiving"
+                            screenRef={boxBScreenRef}
+                            cursorRef={cursorElRef}
+                            initialCursorPos={cursorPosRef.current}
+                            ripplePos={ripplePos}
+                            clickPulse={clickPulse}
+                            mediaOverlay={mediaOverlay}
+                            mediaOverlayKey={mediaOverlayKey}
+                            notepadOpen={notepadOpenB}
+                            onNotepadOpenChange={setNotepadOpenB}
+                            notepadValue={notepadValue}
+                            notepadReadOnly
+                        />
                     </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-2 text-white mt-4 [@media(max-height:760px)]:mt-2 flex-shrink-0">
+                <div className="flex items-center justify-center gap-2 text-white flex-shrink-0">
                     <ArrowDownIcon className="h-5 w-5 animate-bounce" />
                     {/* "medium" isn't in material-tailwind's Typography `type` union (h1-h6|lead|p|small) —
                         pre-existing usage, kept as-is rather than guessing the intended styling. */}
