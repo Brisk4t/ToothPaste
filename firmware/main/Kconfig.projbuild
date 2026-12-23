@@ -20,7 +20,7 @@ menu "ToothPaste"
             the web app, so pairing still requires seeing the host's screen,
             and sessions stay encrypted. The device reports its mode in
             DeviceInfo so the web app shows the matching pairing screen.
-            This is only the default: the "Unsecured mode" setting in the web
+            This is only the default: the "Wireless Pairing" setting in the web
             app's settings screen overrides it.
 
     config TOOTHPASTE_RGB_LED_PIN
