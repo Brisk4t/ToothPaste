@@ -223,6 +223,52 @@ export async function unlock(): Promise<boolean> {
 }
 
 /**
+ * Switch from passwordless mode to a password, keeping the stored data.
+ * Everything is encrypted again with the password's key; the session stays unlocked.
+ * @throws {Error} If it fails. Storage is then still passwordless, with its data intact.
+ */
+export async function enablePasswordProtection(password: string): Promise<void> {
+    if (!isUnlockedFlag || getAuthScheme() !== AuthScheme.PASSWORDLESS) {
+        throw new Error("Storage must be unlocked in passwordless mode");
+    }
+
+    // Derive the new key from a fresh salt
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const newKey = await deriveAesKey(password, salt);
+    const token = await createValidationToken(newKey);
+    const oldKey = sessionEncryptionKey;
+
+    // Save the salt before anything is encrypted with it, or the data could never be read again.
+    // Until the data is replaced below, decryptValue still reads it with the passwordless key.
+    localStorage.setItem("__EncryptedStorage_MasterSalt__", Storage.arrayBufferToBase64(salt.buffer));
+    localStorage.setItem("__EncryptedStorage_ValidationToken__", token);
+    localStorage.setItem("__EncryptedStorage_AuthScheme__", AuthScheme.PASSWORD);
+    sessionEncryptionKey = newKey;
+    sessionSalt = salt;
+
+    try {
+        // Encrypt every stored value again, then replace them all at once
+        const stored = await Storage.loadAllValues();
+        const changes = await Promise.all(stored.map(async ({ clientID, key, value }) => ({
+            clientID,
+            key,
+            oldValue: value,
+            value: await encryptValue(await decryptValue(value, null, null), newKey),
+        })));
+        await Storage.replaceValues(changes);
+    } catch (error) {
+        // Nothing was replaced, so go back to passwordless mode
+        sessionEncryptionKey = oldKey;
+        sessionSalt = null;
+        localStorage.setItem("__EncryptedStorage_AuthScheme__", AuthScheme.PASSWORDLESS);
+        localStorage.removeItem("__EncryptedStorage_MasterSalt__");
+        localStorage.removeItem("__EncryptedStorage_ValidationToken__");
+        console.error("[EncryptedStorage] Enabling password protection failed:", getErrorMessage(error));
+        throw error;
+    }
+}
+
+/**
  * Lock the storage by clearing the cached encryption key and salt.
  */
 export function lock(): void {
@@ -324,11 +370,11 @@ export async function clearMasterSalt(): Promise<void> {
 }
 
 /**
- * Encrypt a value using AES-GCM with the derived encryption key.
+ * Encrypt a value using AES-GCM, with the session key unless another is given.
  * @returns Base64-encoded encrypted data (IV + ciphertext only)
  */
-async function encryptValue(value: unknown): Promise<string> {
-    if (!sessionEncryptionKey) {
+async function encryptValue(value: unknown, key: CryptoKey | null = sessionEncryptionKey): Promise<string> {
+    if (!key) {
         throw new Error("Storage not unlocked. Call unlockWithPassword() first.");
     }
 
@@ -338,7 +384,7 @@ async function encryptValue(value: unknown): Promise<string> {
 
     const encrypted = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv },
-        sessionEncryptionKey,
+        key,
         data
     );
 
