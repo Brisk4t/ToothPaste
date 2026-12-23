@@ -104,6 +104,59 @@ export async function loadBase64(clientID: string, key: string): Promise<string 
     });
 }
 
+export interface StoredValue {
+    clientID: string;
+    key: string;
+    value: string;
+}
+
+// Load every value of every client
+export async function loadAllValues(): Promise<StoredValue[]> {
+    const db = await openDB();
+    const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
+
+    return new Promise((resolve, reject) => {
+        req.onsuccess = () => {
+            db.close();
+            const records: ClientRecord[] = req.result;
+            resolve(records.flatMap(({ clientID, data }) =>
+                Object.entries(data).map(([key, value]) => ({ clientID, key, value }))));
+        };
+        req.onerror = () => { db.close(); reject(req.error); };
+    });
+}
+
+// Replace values in one transaction: all of them or none.
+// A value that no longer matches `oldValue` was saved again meanwhile, and is kept.
+export async function replaceValues(changes: (StoredValue & { oldValue: string })[]): Promise<void> {
+    const db = await openDB();
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+
+    // Group the changes by client, since each client is one record
+    const byClient = new Map<string, typeof changes>();
+    for (const change of changes) {
+        byClient.set(change.clientID, [...(byClient.get(change.clientID) ?? []), change]);
+    }
+
+    for (const [clientID, clientChanges] of byClient) {
+        const request = store.get(clientID);
+        request.onsuccess = () => {
+            const record: ClientRecord | undefined = request.result;
+            if (!record) return;
+            for (const { key, value, oldValue } of clientChanges) {
+                if (record.data[key] === oldValue) record.data[key] = value;
+            }
+            store.put(record);
+        };
+    }
+
+    return new Promise((resolve, reject) => {
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+    });
+}
+
 /**
  * Delete the entire IndexedDB database
  */
