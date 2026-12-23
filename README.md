@@ -29,7 +29,7 @@
   <strong>ToothPaste</strong> allows a user to transmit <strong>AES-256</strong> encrypted keyboard and mouse commands to any USB-compatible device wirelessly, without the need for specialized drivers or extensive set-up using WEB-BLE, a Cryptographic IC and an ESP32-S3.
 </p>
 
-![ToothPaste Website About Page Thumbnail](/web/public/ToothPaste_Cover_V2.png)
+![ToothPaste Website About Page Thumbnail](/web/public/ToothPasteV2_Cover.jpg)
 <br/>
 
 ## Table of Contents
