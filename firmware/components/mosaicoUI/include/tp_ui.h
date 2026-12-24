@@ -15,18 +15,24 @@ typedef enum {
     TP_UI_CONNECTED,    // a browser is connected but not paired
     TP_UI_READY,        // paired, session verified
     TP_UI_PAIRING,      // secure pairing: the key is typed on the host
-    TP_UI_CODE,         // code pairing (unsecured mode): the 6-letter code is shown
+    TP_UI_CODE,         // code pairing: the 6-letter code is shown
 } tp_ui_status_t;
+
+#define TP_UI_SETTING_COUNT 4 // rows of the settings card
+
+// One row of the settings card
+typedef struct {
+    char name[32];
+    char value[16]; // e.g. "On", "1000 Hz" or "100%"
+} tp_ui_setting_t;
 
 // Everything the screen shows; filled by the firmware (or the simulator)
 typedef struct {
     tp_ui_status_t status;
     char device_name[32];
-    char pairing[16];       // "Secure" / "Unsecured"
-    char poll_rate[16];     // e.g. "1000 Hz"
-    char sensitivity[16];   // e.g. "100%"
-    char takeover[8];       // "On" / "Off"
-    char code[7];           // code pairing only
+    tp_ui_setting_t settings[TP_UI_SETTING_COUNT];
+    char code_pairing_name[32]; // name of the setting that allows code pairing
+    char code[7];               // code pairing only
     uint32_t code_seconds_left;
 } tp_ui_model_t;
 

@@ -26,10 +26,21 @@ static esp_gsp_err_t (*const code_letter[6])(esp_gsp_handle_t, const char *) = {
     gsp_toothpaste_code_4_set_text, gsp_toothpaste_code_5_set_text,
 };
 
+// Name and value setters of the settings card's rows
+static const struct {
+    esp_gsp_err_t (*name)(esp_gsp_handle_t, const char *);
+    esp_gsp_err_t (*value)(esp_gsp_handle_t, const char *);
+} setting_row[TP_UI_SETTING_COUNT] = {
+    { gsp_toothpaste_setting_name_0_set_text, gsp_toothpaste_setting_value_0_set_text },
+    { gsp_toothpaste_setting_name_1_set_text, gsp_toothpaste_setting_value_1_set_text },
+    { gsp_toothpaste_setting_name_2_set_text, gsp_toothpaste_setting_value_2_set_text },
+    { gsp_toothpaste_setting_name_3_set_text, gsp_toothpaste_setting_value_3_set_text },
+};
+
 // Subtitle under the device name for each status
-static const char *status_text(tp_ui_status_t status)
+static const char *status_text(const tp_ui_model_t *model)
 {
-    switch (status) {
+    switch (model->status) {
     case TP_UI_READY:
         return "Connected \u00b7 session verified";
     case TP_UI_CONNECTED:
@@ -37,7 +48,7 @@ static const char *status_text(tp_ui_status_t status)
     case TP_UI_PAIRING:
         return "Pairing mode";
     case TP_UI_CODE:
-        return "Code pairing \u00b7 unsecured mode";
+        return model->code_pairing_name;
     default:
         return "Waiting for a browser to connect";
     }
@@ -53,9 +64,10 @@ static void set_text_if_changed(struct tp_ui *state, const char *shown, const ch
 }
 
 // Show the card border and view matching the status
-static void apply_status(struct tp_ui *state, tp_ui_status_t status)
+static void apply_status(struct tp_ui *state, const tp_ui_model_t *next)
 {
     esp_gsp_handle_t ui = state->ui;
+    const tp_ui_status_t status = next->status;
     const bool pairing = status == TP_UI_PAIRING || status == TP_UI_CODE;
 
     gsp_toothpaste_card_ready_set_visible(ui, status == TP_UI_READY);
@@ -67,7 +79,7 @@ static void apply_status(struct tp_ui *state, tp_ui_status_t status)
     gsp_toothpaste_secure_view_set_visible(ui, status == TP_UI_PAIRING);
     gsp_toothpaste_code_view_set_visible(ui, status == TP_UI_CODE);
 
-    gsp_toothpaste_status_text_set_text(ui, status_text(status));
+    gsp_toothpaste_status_text_set_text(ui, status_text(next));
 }
 
 // Write the model onto the scene, touching only what changed
@@ -76,13 +88,15 @@ static void apply_model(struct tp_ui *state, const tp_ui_model_t *next)
     tp_ui_model_t *shown = &state->shown;
 
     if (!state->applied_once || shown->status != next->status) {
-        apply_status(state, next->status);
+        apply_status(state, next);
     }
     set_text_if_changed(state, shown->device_name, next->device_name, gsp_toothpaste_device_name_set_text);
-    set_text_if_changed(state, shown->pairing, next->pairing, gsp_toothpaste_set_pairing_set_text);
-    set_text_if_changed(state, shown->poll_rate, next->poll_rate, gsp_toothpaste_set_poll_set_text);
-    set_text_if_changed(state, shown->sensitivity, next->sensitivity, gsp_toothpaste_set_sensitivity_set_text);
-    set_text_if_changed(state, shown->takeover, next->takeover, gsp_toothpaste_set_takeover_set_text);
+
+    // Settings card, one row each
+    for (int i = 0; i < TP_UI_SETTING_COUNT; i++) {
+        set_text_if_changed(state, shown->settings[i].name, next->settings[i].name, setting_row[i].name);
+        set_text_if_changed(state, shown->settings[i].value, next->settings[i].value, setting_row[i].value);
+    }
 
     // Code letters, one box each
     if (!state->applied_once || strcmp(shown->code, next->code) != 0) {

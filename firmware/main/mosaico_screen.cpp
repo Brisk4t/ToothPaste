@@ -28,6 +28,21 @@ static char lastCode[7] = {0};
 static uint32_t lastCodeSecondsLeft = 0;
 static bool lastCodeActive = false;
 
+// Settings shown on the screen, in row order
+static const SettingId SCREEN_SETTINGS[TP_UI_SETTING_COUNT] = {
+    SETTING_UNSECURED_MODE,
+    SETTING_USB_POLL_RATE,
+    SETTING_MOUSE_SENSITIVITY,
+    SETTING_ALLOW_TAKEOVER,
+};
+
+// Name of a setting, as the web app shows it
+static void settingName(char* out, size_t len, SettingId id)
+{
+    const SettingDef* def = settingsFind(id);
+    snprintf(out, len, "%s", def != nullptr ? def->label : "-");
+}
+
 // Label of a setting's current value, e.g. "1000 Hz" or "100%"
 static void settingText(char* out, size_t len, SettingId id)
 {
@@ -82,10 +97,11 @@ static void readModel(tp_ui_model_t* out, void*)
     }
 
     snprintf(out->device_name, sizeof(out->device_name), "%s", deviceName.c_str());
-    snprintf(out->pairing, sizeof(out->pairing), "%s", unsecuredModeEnabled() ? "Unsecured" : "Secure");
-    settingText(out->poll_rate, sizeof(out->poll_rate), SETTING_USB_POLL_RATE);
-    settingText(out->sensitivity, sizeof(out->sensitivity), SETTING_MOUSE_SENSITIVITY);
-    settingText(out->takeover, sizeof(out->takeover), SETTING_ALLOW_TAKEOVER);
+    settingName(out->code_pairing_name, sizeof(out->code_pairing_name), SETTING_UNSECURED_MODE);
+    for (size_t i = 0; i < TP_UI_SETTING_COUNT; i++) {
+        settingName(out->settings[i].name, sizeof(out->settings[i].name), SCREEN_SETTINGS[i]);
+        settingText(out->settings[i].value, sizeof(out->settings[i].value), SCREEN_SETTINGS[i]);
+    }
 }
 
 // UI loop hook: hand the button to the action task, never block here

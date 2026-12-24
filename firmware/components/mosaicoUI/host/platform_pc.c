@@ -24,10 +24,14 @@ static void read_model(tp_ui_model_t *out, void *ctx)
     (void)ctx;
     out->status = sim.status;
     snprintf(out->device_name, sizeof(out->device_name), "ToothPaste");
-    snprintf(out->pairing, sizeof(out->pairing), sim.status == TP_UI_CODE ? "Unsecured" : "Secure");
-    snprintf(out->poll_rate, sizeof(out->poll_rate), "1000 Hz");
-    snprintf(out->sensitivity, sizeof(out->sensitivity), "100%%");
-    snprintf(out->takeover, sizeof(out->takeover), "Off");
+
+    // Placeholders: the real names come from the firmware's settings registry
+    snprintf(out->code_pairing_name, sizeof(out->code_pairing_name), "Code pairing setting");
+    for (int i = 0; i < TP_UI_SETTING_COUNT; i++) {
+        snprintf(out->settings[i].name, sizeof(out->settings[i].name), "Setting name %d", i + 1);
+        snprintf(out->settings[i].value, sizeof(out->settings[i].value), "Value %d", i + 1);
+    }
+
     if (sim.status == TP_UI_CODE) {
         long left = CODE_LIFETIME_S - (long)(time(NULL) - sim.code_started);
         if (left <= 0) {
