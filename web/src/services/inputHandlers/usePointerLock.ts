@@ -19,10 +19,13 @@ interface PointerLockOptions {
 
 // Keeps the cursor inside the target: hidden, and with no edges to run into.
 // `lockOn` is the user's choice; `locked` is whether the browser is holding the cursor right now.
+// `waiting` means the browser refused, and needs a click on the target first (see `lockOnClick`).
 export function usePointerLock({ targetRef, enabled, focused, keyHeld, panelOpen, onEscape }: PointerLockOptions) {
     const [lockOn, setLockOn] = useState(false);
     const [locked, setLocked] = useState(false);
+    const [waiting, setWaiting] = useState(false);
     const lockedRef = useRef(false); // Up to date inside event handlers
+    const waitingRef = useRef(false);
     const releasingRef = useRef(false); // We're ending the lock, not the browser
     const onEscapeRef = useRef(onEscape);
     onEscapeRef.current = onEscape;
@@ -31,6 +34,11 @@ export function usePointerLock({ targetRef, enabled, focused, keyHeld, panelOpen
     const shouldLock = lockOn && enabled && focused && !keyHeld && !panelOpen;
     const shouldLockRef = useRef(shouldLock);
     shouldLockRef.current = shouldLock;
+
+    const updateWaiting = (value: boolean) => {
+        waitingRef.current = value;
+        setWaiting(value);
+    };
 
     const release = () => {
         if (!lockedRef.current) return;
@@ -46,6 +54,7 @@ export function usePointerLock({ targetRef, enabled, focused, keyHeld, panelOpen
             setLocked(isLocked);
 
             if (isLocked) {
+                updateWaiting(false);
                 if (!shouldLockRef.current) release(); // Granted after we stopped wanting it
                 return;
             }
@@ -90,18 +99,37 @@ export function usePointerLock({ targetRef, enabled, focused, keyHeld, panelOpen
                 await targetRef.current?.requestPointerLock();
             } catch {
                 if (cancelled) return;
-                if (canRetry && document.hasFocus()) retryTimer = setTimeout(() => { void lock(false); }, RETRY_DELAY_MS);
-                else setLockOn(false);
+                if (!document.hasFocus()) {
+                    setLockOn(false);
+                    return;
+                }
+                updateWaiting(true);
+                if (canRetry) retryTimer = setTimeout(() => { void lock(false); }, RETRY_DELAY_MS);
             }
         };
         void lock(true);
         return () => {
             cancelled = true;
             if (retryTimer) clearTimeout(retryTimer);
+            updateWaiting(false);
         };
     }, [shouldLock, targetRef]);
 
-    const toggle = () => { if (enabled) setLockOn((prev) => !prev); };
+    // Ask again. If the browser still refuses, keep waiting.
+    const askAgain = () => { targetRef.current?.requestPointerLock()?.catch(() => {}); };
 
-    return { lockOn, locked, lockedRef, toggle };
+    const toggle = () => {
+        if (!enabled) return;
+        if (waitingRef.current) askAgain();
+        else setLockOn((prev) => !prev);
+    };
+
+    // Call on mousedown. True if the click was used to start the lock.
+    const lockOnClick = () => {
+        if (!waitingRef.current) return false;
+        askAgain();
+        return true;
+    };
+
+    return { lockOn, locked, waiting, lockedRef, toggle, lockOnClick };
 }

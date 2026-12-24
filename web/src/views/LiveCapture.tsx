@@ -59,6 +59,7 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
     // Mouse Vars
     const mouseStartPos = useRef<Point | null>(null);
     const isMouseTracking = useRef(false);
+    const lockClickButton = useRef<number | null>(null); // Button of a click that only starts the cursor lock
     const [captureMouse, setCaptureMouse] = useState(false);
 
     // Streams motion, scroll and clicks to the device; reads sendEncrypted through a ref
@@ -99,7 +100,15 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
 
     // On click logic
     function onMouseDown(e: MouseEvent<HTMLInputElement>) {
+        // Already focused without us knowing: no focus event will come, so catch up here
+        if (!isFocused && document.activeElement === e.currentTarget) setIsFocused(true);
         if (!isFocused) return; // Only capture when focused
+
+        // This click starts the cursor lock, so keep it from the device
+        if (lockOnClick()) {
+            lockClickButton.current = e.button;
+            return;
+        }
         mouseStartPos.current = { x: e.clientX, y: e.clientY };
         isMouseTracking.current = true;
 
@@ -113,6 +122,10 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
     }
 
     function onMouseUp(e: MouseEvent<HTMLInputElement>) {
+        if (lockClickButton.current === e.button) {
+            lockClickButton.current = null;
+            return;
+        }
         if (!isFocused) return; // Only capture when focused
         if (e.button == 0) mouseHandler.setButtons(BUTTON_RELEASE, 0); // Left release
         if (e.button == 2) {
@@ -312,13 +325,16 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
     const { paused, held, pausedRef, pauseKey } = useMousePause({
         inputRef,
         enabled: canCaptureMouse && !compose.active,
-        onDoubleTap: () => toggleLock(),
+        onDoubleTap: () => {
+            setIsFocused(true); // The keys went to the capture area, so it has the focus
+            toggleLock();
+        },
     });
 
     // Opt-in: keep the cursor inside the capture area until the pause key is double-tapped again.
     // Holding the key, or using one of the panels, frees the cursor in the meantime. Clicking
     // outside the capture area ends the lock.
-    const { lockOn, locked, lockedRef, toggle: toggleLock } = usePointerLock({
+    const { lockOn, locked, waiting, lockedRef, toggle: toggleLock, lockOnClick } = usePointerLock({
         targetRef: inputRef,
         enabled: canCaptureMouse,
         focused: isFocused,
@@ -461,7 +477,8 @@ export default function LiveCapture({ isFullscreen, onToggleFullscreen, overlayO
                 compose={compose}
                 video={video}
                 mousePaused={paused}
-                mouseLocked={lockOn}
+                mouseLocked={lockOn && !waiting}
+                lockNeedsClick={waiting}
                 cursorHeld={locked}
                 pauseKeyName={pauseKeyLabel(pauseKey)}
             />
