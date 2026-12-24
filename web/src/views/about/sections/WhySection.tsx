@@ -74,17 +74,19 @@ const DIVIDER_START = 50;
 // Landscape width of the comparison: the largest 4:3 frame that fits in the panel, the same for every step.
 const PANEL_STYLE = {
     '--compare':
-        'min(80rem, (100cqh - 2 * var(--pad) - 2.75rem) * 4 / 3, 100cqw - var(--steps) - var(--gap) - 2 * var(--pad))',
+        'min(80rem, (100cqh - 2 * var(--pad) - 2.75rem) * 4 / 3, 100cqw - var(--steps) - 3 * var(--pad))',
 } as CSSProperties;
 
-// One step: its word, underlined when selected, and a line of text.
+// One step: its word and a line of text, on black when selected.
 function StepButton({ step, selected, onSelect }: { step: Step; selected: boolean; onSelect: () => void }) {
     return (
         <button
             type="button"
             aria-pressed={selected}
             onClick={onSelect}
-            className="group flex w-full flex-col items-start justify-center gap-2 py-3 text-left font-body focus-visible:outline focus-visible:outline-2 focus-visible:outline-text landscape:flex-1 lg:gap-3.5 [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-2 [@media(max-height:600px)]:py-1"
+            className={`group flex w-full flex-1 flex-col items-start justify-center gap-2 rounded-xl px-2 py-2 text-left font-body focus-visible:outline focus-visible:outline-2 focus-visible:outline-text lg:gap-3.5 lg:px-4 [@media(max-height:700px)]:gap-1 [@media(max-height:700px)]:py-1 [@media(max-height:600px)]:py-0.5 ${
+                selected ? 'bg-background' : ''
+            }`}
         >
             <span
                 className={`text-4xl font-light italic leading-tight underline decoration-2 underline-offset-[6px] group-hover:decoration-current lg:text-[3.5rem] 2xl:text-7xl lg:decoration-[3px] lg:underline-offset-8 [@media(max-height:700px)]:text-2xl [@media(max-height:700px)]:lg:text-4xl ${step.color} ${
@@ -131,18 +133,22 @@ export default function WhySection({ getSectionOpacity }: SectionProps) {
         >
             <div className="flex h-full w-full items-center justify-center [container-type:size]">
                 <div
-                    className="flex h-full w-full flex-col-reverse gap-3 rounded-xl bg-ink p-[--pad] [--gap:1.5rem] [--pad:1rem] [--steps:14rem] landscape:h-auto landscape:w-auto landscape:flex-row landscape:gap-[--gap] landscape:lg:[--gap:3rem] landscape:lg:[--pad:2.5rem] landscape:lg:[--steps:18.5rem] landscape:2xl:[--gap:4rem] landscape:2xl:[--steps:22rem] [@media(max-height:700px)]:landscape:lg:[--pad:1.5rem]"
+                    className="flex h-full w-full flex-col-reverse gap-3 rounded-xl bg-ink p-[--pad] [--pad:1rem] [--steps:15rem] landscape:h-auto landscape:w-auto landscape:flex-row landscape:gap-[--pad] landscape:lg:[--pad:2.5rem] landscape:lg:[--steps:20.5rem] landscape:2xl:[--steps:24rem] [@media(max-height:700px)]:landscape:lg:[--pad:1.5rem]"
                     style={PANEL_STYLE}
                 >
                     {/* Steps */}
                     <div className="flex flex-shrink-0 flex-col divide-y divide-graphite landscape:w-[--steps]">
                         {STEPS.map((item, index) => (
-                            <StepButton
+                            <div
                                 key={item.word}
-                                step={item}
-                                selected={index === selected}
-                                onSelect={() => selectStep(index)}
-                            />
+                                className="flex flex-col py-1 first:pt-0 last:pb-0 landscape:flex-1 lg:py-2 [@media(max-height:600px)]:py-0.5"
+                            >
+                                <StepButton
+                                    step={item}
+                                    selected={index === selected}
+                                    onSelect={() => selectStep(index)}
+                                />
+                            </div>
                         ))}
                     </div>
 

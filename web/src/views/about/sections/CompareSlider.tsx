@@ -28,7 +28,7 @@ export default function CompareSlider({ left, right, ratio, position, onPosition
             style={{ width: `min(100cqw, 80rem, (100cqh - 2.75rem) * ${ratio})` }}
         >
             <div
-                className="group relative w-full overflow-hidden rounded-lg bg-background"
+                className="group relative w-full overflow-hidden rounded-xl bg-background"
                 style={{ aspectRatio: ratio }}
             >
                 <img src={right.src} alt={right.alt} draggable={false} className={IMAGE_CLASS} />

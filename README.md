@@ -8,7 +8,7 @@
     <span style="display: inline-flex; align-items: center; gap: 10px;">
       <img src="https://www.toothpasteapp.com/ToothPaste.png" alt="drawing" width="70"/>
       <span style="display: flex; flex-direction: column; align-items: center; line-height: 1;">
-        <span style="font-weight: bold; font-size: 1.5em; margin: 1 0 5 0; padding: 0; line-height: 1;">ToothPaste V2: </span>
+        <span style="font-weight: bold; font-size: 1.5em; margin: 1 0 5 0; padding: 0; line-height: 1;">ToothPaste V3: </span>
         <span style="font-style: italic; font-size: 0.6em; margin: 1 0 0 0; padding: 0; line-height: 1;">Hardware-Backed BLE Clipboard.</span>
       </span>
     </span>
@@ -39,8 +39,10 @@
 - [How it works Pt.1 ⭐](#how-it-works-pt1-)
 - [How it works Pt. 2 ⭐⭐](#how-it-works-pt-2-)
 - [The Hardware (Deus Ex PCBWay) 🔌](#the-hardware-deus-ex-pcbway-)
+- [More Hardware ⚙️](#more-hardware)
 - [Security 🔑](#security-)
 - [More Security 🔒](#more-security-)
+- [Less Security ⁉️](#less-security)
 - [Then there was AI 🤖](#then-there-was-ai-)
 - [There's a lot more...](#theres-a-lot-more)
 
@@ -104,12 +106,12 @@ The other (and more fun) part of the ToothPaste solution is the hardware itself.
 For most hobbyists, any development board will suffice. But considering that we're transferring some potentially sensitive information over a **very** open protocol, ToothPaste V2.0 uses a **Cryptographic Coprocessor** to store the credentials required to encrypt and decrypt data.  
 
 ### ToothPaste V1.0 vs V2.0
-|  | ToothPaste V1.0 | ToothPaste V2.0 |
+|  | ToothPaste V1.0 & Mosaico| ToothPaste V2.0 |
 |----------|----------|----------|
 | Cross-Platform | ✅ | ✅ |
 | Security Stack | MBedTLS | MBedTLS + Cryptoauthlib |
 | Credential Storage | Software-Bound 🟠  | Hardware-Bound 🟢 |
-| Requires Extra Config | ❎ | ☑️ |
+| Requires Extra Config | ❎ | ✅ |
 
 ### I present...
 
@@ -149,6 +151,19 @@ Unfortunately dealing with programming the chip itself is an adventure I'll cove
 ### Look at this caveman \*scoffs\*
 ![ToothPaste Build](/firmware/images/ToothPaste_BOM.jpg)
 
+<a id="more-hardware"></a>
+# V3: More Hardware ⚙️
+
+The ESP-Mosaico is a nifty new release by Espressif that acts as an early adopter dev platform for the new **ESP32-S31**. Somewhere in this whole process I decided that I'd port ToothPaste to every MCU I can get my hands on (you're next Nordic), since its Espressif the process was easy and so the ToothPaste Mosaico came to be.
+
+### The ToothPaste Mosaico: Now with a screen!
+
+![ToothPaste Mosaico](/web/public/ToothPaste_Mosaico.jpg)
+
+Is the screen mostly for show? Yes. But it does act as a neat extension to the [newly added wireless pairing mode.](#v3-less-security)
+
+![ToothPaste Mosaico Pairing](/web/public/ToothPaste_Mosaico_Pairing.jpg)
+
 
 # Security 🔑
 
@@ -182,6 +197,19 @@ This is identical to how password managers with browser extensions do it.
 
 ![ToothPasteArgon](/web/public/ToothPasteArgon.png)
 
+<a id="less-security"></a>
+# V3: Less Security ⁉️
+
+Turns out security is a bit of a pain in the backend. Yes, sometimes its important to play the defensive game when you're surrounded by snooping neighbors.
+
+### But other times all it takes is 6 characters. 
+
+![Wireless Pairing](/web/public/ToothPaste_Wireless_Pairing.png)
+
+Using a little more of the dark arts of security and the [Password-Authenticated Key Exchange (PAKE)](https://en.wikipedia.org/wiki/Password-authenticated_key_agreement) protocol, ToothPaste now allows a less secure but **far** more practical pairing method.
+
+Once pairing is requested by the client, the device prints a 6 character key onto the device its connected to. The key can then be entered into the client to complete pairing. Secure? Meh. Semless? **Yes.**
+
 # Then there was AI 🤖
 
 Since I've scope-crept my way from weekend project to daily obsession, I realized that a lot of the most common interactions I have with ToothPaste on something like my Raspberry Pi are a lot more SSH-like. 
@@ -214,14 +242,39 @@ But I have to say there is a certain joy to saying ```Jarvis, open chrome and pl
 
 While I work in the shadows on ToothPasteDesktop, if you want to mess around with a less polished version, the MCPerhaps branches on this github have an electron app that does the same thing but... clunkier.
   
-![To Be Continued](/web/public/tobecontinued.png)
+
+# The Fun Features
+
+## 1. Live Capture 
+
+![ToothPaste_FullScreen_VideoInput](/web/public/ToothPaste_FullScreen_VideoInput.jpg)
+
+Ever wanted an IPKVM without the.... **IP**? ToothPaste can kinda do that now (I'm working on something better, be patient) by taking any capture card device as an input which helps because....
+
+
+## 2. Pointer Lock
+
+I kept running into the issue of getting too engrossed in moving my mouse using a ToothPaste, forgetting I wasn't using a real mouse because of that **buttery smooth movement**, and promptly moving out of the focus area.
+
+Now you can lock yourself into the focus area (like your favorite VM application) by double tapping the pause mouse capture button (ctrl by default).
+
+## 3. The Settings Menu
+
+With the growing list of features, it was about time that I added this anyway, its kinda self-explanatory:
+
+![Settings Menu](/web/public/ToothPaste_Settings.png)
+
+## 4. Ducky Script
+
+Had to, kind of a celebrity in these circles..
+
+![ToothPasteScripting](/web/public/ToothPasteScripting.png)
+
 
 # There's a lot more...
 
 ### As with any passion-project, sometimes I get sidetracked with cool features and forget to fix / test everything. 
 
-#### Creating replayable ducky scripts in the ToothPaste WebApp.
-![ToothPasteScripting](/web/public/ToothPasteScripting.png)
 
 
 There are features on the WebApp that I'll slowly document here and ToothPaste web hasn't gotten much TLC since I became enamoured with ToothPasteDesktop's Rust. 
@@ -229,3 +282,5 @@ There are features on the WebApp that I'll slowly document here and ToothPaste w
 ToothPaste is still a work in progress but it is finally at a point where I use it daily, so I thought its as good a time as any to open-source it. 
 
 If you find discrepancies or would like to contribute in any way, feel free to create issues but since I'm just a little guy, I might take a while to get to reviewing them. 
+
+![To Be Continued](/web/public/tobecontinued.png)
