@@ -76,6 +76,11 @@ extern "C" void app_main() {
     // Hold callback to enter pairing mode
     registerButtonCallback(ButtonEvent::HOLD, []() { sec.enterPairingMode(); });
 
+#if CONFIG_TOOTHPASTE_MOSAICO
+    // Any press of the AI button lights the screen
+    registerButtonCallback(ButtonEvent::PRESS, mosaicoScreenWake);
+#endif
+
     hwUIBegin(); // Start button polling task
 
     // Main loop: LED blink updates

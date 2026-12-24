@@ -8,6 +8,9 @@
 #if CONFIG_TOOTHPASTE_MOSAICO
 // Start the ESP-Mosaico screen (main/mosaico_screen.cpp)
 void mosaicoScreenStart(SecureSession* sec);
+
+// Light the screen if it has dimmed
+void mosaicoScreenWake();
 #endif
 
 

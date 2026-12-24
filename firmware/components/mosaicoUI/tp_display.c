@@ -6,44 +6,10 @@
 #include "bsp/esp_mosaico.h"
 #include "esp_check.h"
 #include "esp_log.h"
-#include "mosaico_recovery_contract.h"
-#include "nvs.h"
-#include "nvs_flash.h"
 #include "sdkconfig.h"
+#include "tp_vibe_prefs.h"
 
 static const char *TAG = "tp_display";
-
-// Vibe Mode's brightness setting (docs/vibe-settings.md in esp-mosaico-vibe): a panel
-// percentage stored in sysmeta, read-only here; missing or out-of-range values use 80
-#define VIBE_PREFS_NAMESPACE "vibe_prefs"
-#define VIBE_BRIGHTNESS_KEY "brightness"
-#define VIBE_BRIGHTNESS_MIN 20
-#define VIBE_BRIGHTNESS_MAX 100
-#define VIBE_BRIGHTNESS_DEFAULT 80
-
-// Read the brightness chosen in Vibe Mode's settings, falling back to its default
-static int vibe_brightness_percent(void)
-{
-    uint32_t value = VIBE_BRIGHTNESS_DEFAULT;
-    esp_err_t err = nvs_flash_init_partition(MOSAICO_SYSMETA_PARTITION);
-    nvs_handle_t handle;
-    if (err == ESP_OK) {
-        err = nvs_open_from_partition(MOSAICO_SYSMETA_PARTITION, VIBE_PREFS_NAMESPACE,
-                                      NVS_READONLY, &handle);
-    }
-    if (err == ESP_OK) {
-        err = nvs_get_u32(handle, VIBE_BRIGHTNESS_KEY, &value);
-        nvs_close(handle);
-    }
-    if (err != ESP_OK || value < VIBE_BRIGHTNESS_MIN || value > VIBE_BRIGHTNESS_MAX) {
-        if (err != ESP_ERR_NVS_NOT_FOUND && err != ESP_OK) {
-            ESP_LOGW(TAG, "Vibe brightness unreadable (%s); using %d%%",
-                     esp_err_to_name(err), VIBE_BRIGHTNESS_DEFAULT);
-        }
-        value = VIBE_BRIGHTNESS_DEFAULT;
-    }
-    return (int)value;
-}
 
 static esp_err_t board_display_init(esp_display_present_target_config_t *out_target)
 {
@@ -58,7 +24,7 @@ static esp_err_t board_display_init(esp_display_present_target_config_t *out_tar
                         ESP_ERR_INVALID_STATE, TAG, "panel/io missing");
 
     // Use the brightness set in Vibe Mode; a failure leaves the panel's current level
-    const esp_err_t brightness_err = bsp_display_brightness_set(vibe_brightness_percent());
+    const esp_err_t brightness_err = bsp_display_brightness_set(tp_vibe_brightness_percent());
     if (brightness_err != ESP_OK) {
         ESP_LOGW(TAG, "set brightness failed (%s)", esp_err_to_name(brightness_err));
     }

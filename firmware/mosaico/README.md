@@ -117,6 +117,10 @@ Uploading it to the Ideas site also needs `project.category_id` in
 - **Pairing:** hold the AI button for 10 seconds, or use the Pair button on screen.
 - **Screen brightness:** follows Vibe Mode's Brightness setting, read each time
   ToothPaste starts (80% if never set).
+- **Screen timeout:** follows Vibe Mode's Screen timeout setting too (60 seconds if never
+  set, and never if it's 0). The screen dims to 5% instead of turning off.
+  Press the AI button or touch the screen to light it again; that first touch doesn't
+  press anything. It stays lit during pairing.
 - **Logs:** go to UART0 (GPIO58 TX / GPIO59 RX, 115200 baud), not USB.
 
 ## Files

@@ -52,5 +52,11 @@ esp_err_t tp_screen_start(const tp_ui_hooks_t *hooks)
     if (gsp_err != ESP_GSP_OK) {
         return fail_step("ui", (esp_err_t)gsp_err);
     }
+
+    // Without the timeout the screen just stays on
+    err = tp_power_start(screen_ui);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "screen timeout unavailable (%s)", esp_err_to_name(err));
+    }
     return ESP_OK;
 }

@@ -39,20 +39,21 @@ static bool waitForUp = false;       // when held, whether to wait for the up ev
 static bool holdEventPast = false;   // whether or not the hold event happened already
 
 // Registered callbacks indexed by ButtonEvent enum value
-static constexpr int NUM_EVENTS = 3;
+static constexpr int NUM_EVENTS = 4;
 static ButtonCallback s_callbacks[NUM_EVENTS];
 
 void registerButtonCallback(ButtonEvent event, ButtonCallback cb) {
     s_callbacks[static_cast<int>(event)] = std::move(cb);
 }
 
-// Polls the button state machine; returns event id (1=single, 2=hold, 3=double-click) or 0
+// Polls the button state machine; returns event id (1=single, 2=hold, 3=double-click, 4=press) or 0
 static int pollButton() {
     int event = 0;
     buttonVal = gpio_get_level((gpio_num_t)buttonPin);
 
     // Button pressed
     if (buttonVal == LOW && buttonLast == HIGH && (millis() - upTime) > debounce){ // If the button was pressed and the last state was released{
+        event = 4; // event 4 is a press
         downTime = millis(); // Button pressed down duration
         ignoreUp = false; // Reset ignoreUp flag
         waitForUp = false; // Reset waitForUp flag

@@ -10,6 +10,7 @@ enum class ButtonEvent {
     SINGLE_PRESS = 0,
     HOLD         = 1,
     DOUBLE_CLICK = 2,
+    PRESS        = 3, // as soon as the button goes down, before any of the others
 };
 
 using ButtonCallback = std::function<void()>;

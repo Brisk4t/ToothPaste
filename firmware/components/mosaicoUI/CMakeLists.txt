@@ -7,13 +7,13 @@ if(NOT target STREQUAL "esp32s31")
 endif()
 
 idf_component_register(
-    SRCS "tp_ui.c" "tp_display.c" "tp_screen.c"
+    SRCS "tp_ui.c" "tp_display.c" "tp_screen.c" "tp_power.c" "tp_vibe_prefs.c"
     INCLUDE_DIRS "include"
     # mosaico_recovery_contract.h names the sysmeta partition holding Vibe Mode's settings
     PRIV_INCLUDE_DIRS "${MOSAICO_UTILS_ROOT}/mosaico-tools/include"
     REQUIRES esp-gsp
     PRIV_REQUIRES esp_mosaico_gsp_bundle esp_mosaico_gsp_iris esp-mosaico-bsp
-        esp_lcd esp_display_present log nvs_flash)
+        esp_lcd esp_display_present esp_timer log nvs_flash)
 
 # Compile ui/main.json into the deployable bundle that is installed into ui_apps
 include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/gsp_bundle.cmake")

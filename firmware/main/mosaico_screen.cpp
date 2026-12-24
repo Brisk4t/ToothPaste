@@ -96,6 +96,11 @@ static void readModel(tp_ui_model_t* out, void*)
         out->code_seconds_left = lastCodeSecondsLeft;
     }
 
+    // Stay lit while pairing
+    if (out->status == TP_UI_PAIRING || out->status == TP_UI_CODE) {
+        tp_screen_wake();
+    }
+
     snprintf(out->device_name, sizeof(out->device_name), "%s", deviceName.c_str());
     settingName(out->code_pairing_name, sizeof(out->code_pairing_name), SETTING_UNSECURED_MODE);
     for (size_t i = 0; i < TP_UI_SETTING_COUNT; i++) {
@@ -139,6 +144,11 @@ static void actionTask(void*)
             break;
         }
     }
+}
+
+void mosaicoScreenWake()
+{
+    tp_screen_wake();
 }
 
 void mosaicoScreenStart(SecureSession* sec)
