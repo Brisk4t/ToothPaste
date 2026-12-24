@@ -38,7 +38,11 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
+          # Named per attempt: a re-run keeps the old artifact, and deploy-pages rejects duplicates
+          name: github-pages-${{ github.run_attempt }}
           path: web/dist
 
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

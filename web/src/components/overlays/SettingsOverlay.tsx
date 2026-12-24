@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { Typography, Spinner, Button } from "@material-tailwind/react";
 import { ExclamationTriangleIcon, ArrowPathIcon, PencilIcon } from '@heroicons/react/24/outline';
 import { BLEContext, ConnectionStatus } from '../../context/BLEContext';
@@ -10,6 +10,8 @@ import { createRenamePacket } from '../../services/packetService/packetFunctions
 import { composeKeyLabel } from '../../services/inputHandlers/composition';
 import { pauseKeyLabel, setComposeKey, setPauseKey, useComposeKey, usePauseKey } from '../../services/keyBindings';
 import { useIsTouch } from '../../services/useIsTouch';
+import { enablePasswordProtection, hasPasswordMode } from '../../services/localSecurity/EncryptedStorage';
+import { getErrorMessage } from '../../lib/utils';
 
 interface SettingsOverlayProps {
     onChangeOverlay: (overlay: string | null) => void;
@@ -103,6 +105,39 @@ function DeviceNameTitle({ canRename }: { canRename: boolean }) {
     );
 }
 
+interface SettingLayoutProps {
+    label: ReactNode;
+    description?: ReactNode;
+    note?: string; // Small print under the description
+    control: ReactNode;
+    error?: string | null;
+    children?: ReactNode; // Shown below the control
+}
+
+// Layout of one setting: text on the left, control on the right
+function SettingLayout({ label, description, note, control, error, children }: SettingLayoutProps) {
+    return (
+        <div className="py-8 border-b border-ash last:border-b-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 pr-6">
+                <div className="min-w-0 flex flex-col gap-1">
+                    <Typography className="text-text font-header font-semibold flex items-center gap-2">{label}</Typography>
+                    {description && (
+                        <Typography className="text-dust text-sm font-body">{description}</Typography>
+                    )}
+                    {note && (
+                        <Typography className="text-dust text-xs font-body italic">{note}</Typography>
+                    )}
+                </div>
+                {control}
+            </div>
+            {children}
+            {error && (
+                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
+            )}
+        </div>
+    );
+}
+
 // One setting: a control picked from its type, saved to the device on change
 function SettingRow({ setting }: { setting: DeviceSetting }) {
     const { setValue } = useSettings();
@@ -141,14 +176,15 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     if (descriptor.type === SettingDescriptor_Type.ACTION) {
         // A button that runs the action (value 1); destructive ones ask first
         const run = () => { setConfirming(false); void save(1); };
-        const buttonClass = "border-none normal-case font-header px-3 py-1.5 shrink-0 disabled:opacity-60";
+        const buttonClass = "normal-case font-header px-3 py-1.5 shrink-0 disabled:opacity-60";
+        const dangerClass = "border-2 border-secondary bg-transparent hover:bg-secondary/10 text-secondary shadow-none";
         control = confirming ? (
-            <div className="flex items-center gap-2 shrink-0">
-                <Typography className="text-orange font-body text-sm">Are you sure?</Typography>
-                <Button onClick={() => setConfirming(false)} className={`bg-ash text-text ${buttonClass}`}>
+            <div className="flex items-center gap-2 shrink-0 xl:w-56 xl:flex-wrap xl:justify-end">
+                <Typography className="text-secondary font-body text-sm">Are you sure?</Typography>
+                <Button onClick={() => setConfirming(false)} className={`border-none bg-ash text-text ${buttonClass}`}>
                     Cancel
                 </Button>
-                <Button onClick={run} disabled={saving} className={`bg-orange text-text ${buttonClass}`}>
+                <Button onClick={run} disabled={saving} className={`${dangerClass} ${buttonClass}`}>
                     {descriptor.label}
                 </Button>
             </div>
@@ -156,7 +192,7 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
             <Button
                 onClick={() => { if (descriptor.confirm) setConfirming(true); else run(); }}
                 disabled={saving}
-                className={`${descriptor.confirm ? "bg-orange" : "bg-primary"} text-text ${buttonClass}`}
+                className={`${descriptor.confirm ? dangerClass : "border-none bg-primary text-text"} ${buttonClass}`}
             >
                 {descriptor.label}
             </Button>
@@ -193,8 +229,10 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
         );
     }
     else {
+        // Room for the longest value, so the slider keeps its size
+        const valueWidth = Math.max(String(descriptor.min).length, String(descriptor.max).length) + descriptor.unit.length;
         control = (
-            <div className="flex items-center gap-3 w-full sm:w-56">
+            <div className="flex items-center gap-2 w-full sm:w-56 shrink-0">
                 <input
                     type="range"
                     min={descriptor.min}
@@ -205,7 +243,7 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
                     onChange={(e) => saveLater(Number(e.target.value))}
                     className="w-full accent-primary"
                 />
-                <Typography className="text-text font-body text-sm w-14 text-right shrink-0">
+                <Typography className="text-text font-body text-sm text-right shrink-0" style={{ width: `${valueWidth}ch` }}>
                     {draft}{descriptor.unit}
                 </Typography>
             </div>
@@ -213,36 +251,25 @@ function SettingRow({ setting }: { setting: DeviceSetting }) {
     }
 
     return (
-        <div className="py-4 border-b border-ash last:border-b-0">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6">
-                <div className="min-w-0 flex flex-col gap-1">
-                    <Typography className="text-text font-header font-semibold flex items-center gap-2">
-                        {descriptor.label}
-                        {saving && <Spinner className="h-4 w-4" />}
-                    </Typography>
-                    {descriptor.description && (
-                        <Typography className="text-dust text-sm font-body">{descriptor.description}</Typography>
-                    )}
-                    {descriptor.restartRequired && (
-                        <Typography className="text-dust text-xs font-body italic">
-                            Takes effect after the device restarts (unplug it and plug it back in)
-                        </Typography>
-                    )}
-                </div>
-                {control}
-            </div>
-            {error && (
-                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
-            )}
-        </div>
+        <SettingLayout
+            label={<>{descriptor.label}{saving && <Spinner className="h-4 w-4" />}</>}
+            description={descriptor.description}
+            note={descriptor.restartRequired ? "Takes effect after the device restarts (unplug it and plug it back in)" : undefined}
+            control={control}
+            error={error}
+        />
     );
 }
 
-// Heading with a thin line running to the right edge
+// Room for the heading at the top of a column; elsewhere the margin takes it back
+const GROUP_CLASS = "break-inside-avoid pt-2.5 -mt-2.5 first:mt-0";
+
+// Heading with a thin line running to the right edge. The negative margins make the rows
+// above and below reach the line, so they're centered between lines
 function GroupHeading({ name }: { name: string }) {
     return (
-        <div className="flex items-center gap-3 mb-1">
-            <Typography className="text-dust font-header text-xs uppercase tracking-wider shrink-0">{name}</Typography>
+        <div className="flex items-center gap-3 -my-2.5">
+            <Typography className="rounded bg-text px-2 py-0.5 text-ink font-header font-semibold text-xs uppercase tracking-wider shrink-0">{name}</Typography>
             <div className="h-0.5 flex-1 rounded-full bg-ash" />
         </div>
     );
@@ -270,14 +297,11 @@ function KeyBindingRow({ label, description, keyName, onPick }: KeyBindingRowPro
     };
 
     return (
-        <div className="py-4 border-b border-ash last:border-b-0">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6">
-                <div className="min-w-0 flex flex-col gap-1">
-                    <Typography className="text-text font-header font-semibold">{label}</Typography>
-                    <Typography className="text-dust text-sm font-body">
-                        {description}
-                    </Typography>
-                </div>
+        <SettingLayout
+            label={label}
+            description={description}
+            error={error}
+            control={
                 <button
                     aria-label={`${label}: ${keyName}. Click to change`}
                     onClick={(e) => { e.currentTarget.focus(); setError(null); setListening(true); }}
@@ -287,11 +311,112 @@ function KeyBindingRow({ label, description, keyName, onPick }: KeyBindingRowPro
                 >
                     {listening ? "Press a key..." : keyName}
                 </button>
-            </div>
-            {error && (
-                <Typography className="text-orange text-sm font-body mt-1" role="alert">{error}</Typography>
+            }
+        />
+    );
+}
+
+// Password for the data saved in this browser: shows it's on, or a form to turn it on
+function PasswordProtection() {
+    const [enabled, setEnabled] = useState(hasPasswordMode());
+    const [editing, setEditing] = useState(false);
+    const [password, setPassword] = useState("");
+    const [confirmation, setConfirmation] = useState("");
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    // Close the form and forget what was typed
+    const close = () => {
+        setEditing(false);
+        setPassword("");
+        setConfirmation("");
+        setError(null);
+    };
+
+    const save = async (e: FormEvent) => {
+        e.preventDefault();
+        if (password !== confirmation) {
+            setError("The passwords don't match");
+            return;
+        }
+        setSaving(true);
+        setError(null);
+        try {
+            await enablePasswordProtection(password);
+            setEnabled(true);
+            close();
+        } catch (err) {
+            setError(`Couldn't set the password: ${getErrorMessage(err)}`);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const inputClass = "min-w-0 flex-1 rounded-md border border-ash bg-ink px-3 py-1.5 text-text font-body focus:border-primary focus:outline-none disabled:opacity-60";
+    const buttonClass = "border-none normal-case font-header px-3 py-1.5 shrink-0 disabled:opacity-60";
+
+    // "On", or the button that opens the form
+    let control = null;
+    if (enabled) {
+        control = <Typography className="text-primary font-body shrink-0" role="status">On</Typography>;
+    }
+    else if (!editing) {
+        control = (
+            <Button onClick={() => setEditing(true)} className={`bg-primary text-text self-start sm:self-auto ${buttonClass}`}>
+                Set password
+            </Button>
+        );
+    }
+
+    return (
+        <SettingLayout
+            label="Password protection"
+            description={enabled
+                ? "Pairings and scripts saved in this browser are encrypted. The app asks for your password when it's reopened"
+                : "Encrypt the pairings and scripts saved in this browser with a password. The app asks for it when it's reopened"}
+            control={control}
+            error={error}
+        >
+            {editing && (
+                <form onSubmit={(e) => { void save(e); }} className="mt-4 pr-6 flex flex-col gap-3">
+                    <div className="flex flex-col sm:flex-row gap-3">
+                        <input
+                            type="password"
+                            value={password}
+                            placeholder="New password"
+                            aria-label="New password"
+                            autoComplete="new-password"
+                            autoFocus
+                            disabled={saving}
+                            onChange={(e) => setPassword(e.target.value)}
+                            className={inputClass}
+                        />
+                        <input
+                            type="password"
+                            value={confirmation}
+                            placeholder="Repeat password"
+                            aria-label="Repeat password"
+                            autoComplete="new-password"
+                            disabled={saving}
+                            onChange={(e) => setConfirmation(e.target.value)}
+                            className={inputClass}
+                        />
+                    </div>
+                    <Typography className="text-orange text-sm font-body">
+                        A forgotten password can't be recovered. You'd have to erase this browser's pairings and scripts
+                    </Typography>
+                    <div className="flex items-center justify-end gap-2">
+                        {saving && <Spinner className="h-5 w-5" />}
+                        <Button type="button" onClick={close} disabled={saving} className={`bg-ash text-text ${buttonClass}`}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" disabled={saving || !password.trim() || !confirmation} className={`bg-primary text-text ${buttonClass}`}>
+                            Turn on
+                        </Button>
+                    </div>
+                </form>
             )}
-        </div>
+        </SettingLayout>
     );
 }
 
@@ -330,23 +455,14 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
         }
     }, [device, onChangeOverlay]);
 
-    // Group settings in the order the device lists them; action buttons go last, below every group
-    const groups: { name: string; items: DeviceSetting[] }[] = [];
-    const actions = settings.filter((s) => s.descriptor.type === SettingDescriptor_Type.ACTION);
-    for (const setting of settings) {
-        if (setting.descriptor.type === SettingDescriptor_Type.ACTION) continue;
-        const name = setting.descriptor.group || "General";
-        let group = groups.find((g) => g.name === name);
-        if (!group) {
-            group = { name, items: [] };
-            groups.push(group);
-        }
-        group.items.push(setting);
-    }
+    // Action buttons go last, below everything else
+    const isAction = (s: DeviceSetting) => s.descriptor.type === SettingDescriptor_Type.ACTION;
+    const actions = settings.filter(isAction);
+    const deviceSettings = settings.filter((s) => !isAction(s));
 
     return (
         <div className="fixed inset-0 bg-ash/60 flex flex-col justify-center items-center z-[9999]" onClick={() => onChangeOverlay(null)}>
-            <div className="bg-ink p-6 md:p-8 rounded-lg w-11/12 max-w-3xl max-h-[90vh] flex flex-col shadow-lg relative" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-ink p-6 md:p-8 rounded-lg w-11/12 max-w-3xl xl:max-w-7xl max-h-[90vh] flex flex-col shadow-lg relative" onClick={(e) => e.stopPropagation()}>
                 {/* Close Button*/}
                 <button
                     onClick={() => onChangeOverlay(null)}
@@ -358,7 +474,7 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                 {/* Renaming works on every firmware, with or without settings */}
                 <DeviceNameTitle canRename={status === ConnectionStatus.ready} />
 
-                <div className="overflow-y-auto pr-2">
+                <div className="overflow-y-auto pr-4 -mr-4 [scrollbar-color:theme(colors.graphite)_transparent]">
                     {loadState === "loading" && (
                         <div className="flex justify-center py-8"><Spinner className="h-8 w-8" /></div>
                     )}
@@ -388,30 +504,32 @@ const SettingsOverlay = ({ onChangeOverlay }: SettingsOverlayProps) => {
                         </div>
                     )}
 
-                    {loadState === "ready" && groups.map((group) => (
-                        <div key={group.name} className="mt-8 first:mt-2">
-                            <GroupHeading name={group.name} />
-                            {group.items.map((setting) => (
-                                <SettingRow key={setting.descriptor.id} setting={setting} />
-                            ))}
-                        </div>
-                    ))}
+                    {/* One column, or two on wide screens; a group is never split between them */}
+                    <div className={loadState === "ready" ? "xl:columns-2 xl:gap-12" : "mt-8"}>
+                        {loadState === "ready" && deviceSettings.length > 0 && (
+                            <div className={GROUP_CLASS}>
+                                <GroupHeading name="Device" />
+                                {deviceSettings.map((setting) => (
+                                    <SettingRow key={setting.descriptor.id} setting={setting} />
+                                ))}
+                            </div>
+                        )}
 
-                    {/* The app's own settings, whatever the device supports; compose keys need a real keyboard */}
-                    {!isTouch && (
-                        <div className="mt-8">
+                        {/* The app's own settings, whatever the device supports; the keys need a real keyboard */}
+                        <div className={GROUP_CLASS}>
                             <GroupHeading name="This browser" />
-                            <KeyBindings />
+                            {!isTouch && <KeyBindings />}
+                            <PasswordProtection />
                         </div>
-                    )}
 
-                    {loadState === "ready" && actions.length > 0 && (
-                        <div className="mt-8 border-t border-ash">
-                            {actions.map((setting) => (
-                                <SettingRow key={setting.descriptor.id} setting={setting} />
-                            ))}
-                        </div>
-                    )}
+                        {loadState === "ready" && actions.length > 0 && (
+                            <div className="border-t border-ash break-inside-avoid">
+                                {actions.map((setting) => (
+                                    <SettingRow key={setting.descriptor.id} setting={setting} />
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

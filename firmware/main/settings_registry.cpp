@@ -71,8 +71,8 @@ static const SettingDef SETTINGS[] = {
     {
         .id = SETTING_UNSECURED_MODE,
         .key = "unsecured",
-        .label = "Unsecured mode",
-        .description = "Pair by typing a one-time code the device types, no button hold",
+        .label = "Wireless Pairing",
+        .description = "Pair with a code the device types, no button hold. More seamless, less secure",
         .group = "Security",
         .unit = "",
         .type = SettingType::BOOL,

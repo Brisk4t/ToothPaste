@@ -1,5 +1,6 @@
 import { Typography, Button } from "@material-tailwind/react";
 import { FaGithub } from 'react-icons/fa';
+import { slideStyle } from './slideStyle';
 
 interface SectionProps {
     currentSlide: number;
@@ -10,11 +11,7 @@ export default function CTASection({ currentSlide, getSectionOpacity }: SectionP
     return (
         <section
             className="absolute inset-0 flex flex-col items-center justify-center px-6 md:px-12 z-50"
-            style={{
-                opacity: getSectionOpacity(2),
-                transition: 'opacity 0.3s ease-in-out',
-                pointerEvents: getSectionOpacity(2) > 0.5 ? 'auto' : 'none'
-            }}
+            style={slideStyle(getSectionOpacity(2))}
         >
             {/* Title */}
             <Typography className="font-header text-4xl md:text-5xl xl:text-7xl font-normal text-white mb-8 md:mb-12 text-center">
