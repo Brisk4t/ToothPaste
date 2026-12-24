@@ -48,8 +48,8 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10 MB limit
         globPatterns: ['**/*.{js,css,html,ico,png,svg,glb,json}'],
-        // Full-size originals that the app doesn't show
-        globIgnores: ['**/node_modules/**/*', 'ToothPasteV2_Cover.png', 'ToothPaste_Mosaico*.png', 'ToothPaste_FullScreen_VideoInput.png'],
+        // Photos used by the README and blog, not by the app
+        globIgnores: ['**/node_modules/**/*', 'ToothPaste_Cover_V2.png', 'ToothPasteBare.png', 'ToothPasteIPad.png'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/.*$/i,
