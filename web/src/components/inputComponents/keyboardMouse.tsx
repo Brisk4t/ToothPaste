@@ -41,8 +41,10 @@ const mouseCaptureMessage = (pauseKeyName: string): StatusMessage => ({
     icon: <CursorArrowRaysIcon className="w-5 h-5 text-white" />
 });
 
-const mouseLockMessage = (locked: boolean, pauseKeyName: string): StatusMessage => ({
-    text: locked
+const LOCK_CLICK_TEXT = "Click here to lock your cursor";
+
+const mouseLockMessage = (locked: boolean, needsClick: boolean, pauseKeyName: string): StatusMessage => ({
+    text: needsClick ? LOCK_CLICK_TEXT : locked
         ? `Your cursor is locked in, double-tap ${pauseKeyName.toUpperCase()} to release it`
         : `Double-tap ${pauseKeyName.toUpperCase()} to lock your cursor in here`,
     icon: <LockClosedIcon className="w-5 h-5 text-white" />
@@ -95,6 +97,7 @@ interface KeyboardMouseProps {
     video?: VideoInput; // Omit to leave out the video input
     mousePaused?: boolean; // The pause key is held
     mouseLocked?: boolean; // Cursor lock is on; omit where it can't be locked
+    lockNeedsClick?: boolean; // The browser wants a click in the capture area before it locks the cursor
     cursorHeld?: boolean; // The lock is holding the cursor right now, so nothing can be clicked
     pauseKeyName?: string;
 }
@@ -131,6 +134,7 @@ export default function KeyboardMouse({
     video,
     mousePaused = false,
     mouseLocked,
+    lockNeedsClick = false,
     cursorHeld = false,
     pauseKeyName = "Ctrl",
 }: KeyboardMouseProps) {
@@ -139,7 +143,7 @@ export default function KeyboardMouse({
         
         if (captureMouse) {
             messages.push(mouseCaptureMessage(pauseKeyName));
-            if (mouseLocked !== undefined) messages.push(mouseLockMessage(mouseLocked, pauseKeyName));
+            if (mouseLocked !== undefined) messages.push(mouseLockMessage(mouseLocked, lockNeedsClick, pauseKeyName));
         }
         
         if (commandPassthrough) {
@@ -239,6 +243,13 @@ export default function KeyboardMouse({
             {showingVideo && !compose?.active && (
                 <div className="absolute bottom-2 left-14 right-14 z-20 flex justify-center pointer-events-none select-none group-focus-within:hidden">
                     <span className="rounded-lg bg-ink/80 px-3 py-2 text-text text-sm font-header text-center">Click to start controlling</span>
+                </div>
+            )}
+
+            {/* The hint texts say this when there's no video */}
+            {showingVideo && lockNeedsClick && !compose?.active && (
+                <div className="absolute bottom-2 left-14 right-14 z-20 flex justify-center pointer-events-none select-none">
+                    <span className="rounded-lg bg-ink/80 px-3 py-2 text-text text-sm font-header text-center">{LOCK_CLICK_TEXT}</span>
                 </div>
             )}
 
